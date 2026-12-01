@@ -11,6 +11,7 @@ the [README](../README.md).
 - [Zoom and pan](#zoom-and-pan)
 - [Changing the map with a swipe](#changing-the-map-with-a-swipe)
 - [Following an aircraft](#following-an-aircraft)
+- [Flights from a calendar](#flights-from-a-calendar)
 - [Aviation weather](#aviation-weather)
 - [Alerts and the day's tally](#alerts-and-the-days-tally)
 - [The radio's page](#the-radios-page)
@@ -224,6 +225,49 @@ restart or the Skyscope going to sleep.
 - **Following stops by itself** once the aircraft has been on the ground for ten minutes after flying, or out of reach for
   twelve hours. An aircraft at its gate before it flies is waited for.
 
+## Flights from a calendar
+
+Put flights in a calendar and give the Skyscope the calendar's iCal address on its web page
+(**Follow an aircraft**, **Flights from a calendar**), and it follows each one by itself: from 30
+minutes before it is due to leave (**Followed from**, 0 to 240 minutes), until it has landed, then
+the next. A pilot's day of four legs is followed leg by leg.
+
+- **The address.** In Google Calendar, the calendar's settings, **Secret address in iCal format**.
+  In iCloud Calendar, share the calendar as a **Public Calendar** and copy its link
+  (`webcal://...`). In Outlook, publish the calendar and copy its ICS link. Anyone with the address
+  can read the whole calendar, so a calendar of its own for the flights is best. The Skyscope keeps
+  the address as it keeps its password: the web page never shows it again (an empty field keeps it;
+  **No calendar** forgets it), and a factory reset erases it.
+- **Writing a flight.** Its flight number in the event's title (or its place): `UA 1234`,
+  `UA1234 SFO-ORD`, `DH DL123`, or the airline's callsign, `UAL1234`, each with the event's start
+  and end at the flight's departure and arrival. Flight numbers are understood for the larger
+  airlines, as when one is typed to follow. A flight that flies under another callsign than its
+  number (a regional airline's, `UA 5123` flown by SkyWest as `SKW5123`, or an airline the Skyscope
+  does not know) is written with its callsign or registration in brackets: `UA 5123 [SKW5123]`.
+  Events with no flight in them, events all day and canceled ones are passed over.
+- **An airline's crew calendar.** A schedule an airline exports for its crew may write a pilot's
+  own flights by number alone (`Flight: 2183 PHX-BOI`) and name the airline only for a deadhead
+  (`(DH) Flight: AA2944 BOI-DFW`). Set **Your airline**: its two-character code (`AA`), or the three
+  letters its callsigns start with (`AAL`; a regional's, such as Envoy's `ENY`, as its flights fly
+  under its own callsign). A number after `Flight` or `Flt`, or one at the start of a title before
+  a route (`2183 PHX-BOI`), is then taken as that airline's flight. With no airline set, such a
+  flight is listed on the web page but not followed.
+- **Times** in any time zone the calendar gives; one in none is taken as the Skyscope's own **Time
+  zone**.
+- **An aircraft you follow yourself** is never taken over: the calendar's next flight waits until
+  you stop. A flight stopped by hand is not begun again.
+- **A late flight** is followed until it lands, even past the next flight's time: the next is begun
+  then. A flight never found (canceled, or flying under another callsign) gives way to the next one
+  when that is due, and is given up two hours after it was due to arrive.
+- **The next flight** shows in the status line once it leaves within 12 hours (`Next UA1234 14:05`).
+  The web page lists the calendar's flights about now, marks those followed, and says why the
+  calendar could not be read where it could not. Home Assistant has it as **Next flight**
+  ([below](#home-assistant)).
+
+The calendar is read every half hour, so a flight added or moved is seen well before it leaves; one
+that could not be read is tried again in a minute, then less often. Only flights leaving in the next
+two days, or landed within the last twelve hours, are kept, and nothing else of the calendar.
+
 ## Aviation weather
 
 A swipe up from the bottom edge (or **Weather** at the top of the menu) opens the weather page, for the **Weather
@@ -337,6 +381,11 @@ Assistant gives it a key of its own. It then has:
 
 - **Aircraft in range**, **Aircraft today**, **Nearest aircraft** (its name), **Nearest aircraft distance** and **altitude**,
   and **Followed aircraft** (looking, live, lost, landed or gave_up).
+- **Follow an aircraft**, the aircraft followed, as the web page's field: set it to a registration,
+  callsign or flight number to follow one, empty to stop. An automation can follow flights from a
+  calendar of Home Assistant's own this way.
+- **Next flight**, the calendar's next flight and when it leaves on the Skyscope's clock
+  (`UA1234 Tue 14:05`), empty for none ([above](#flights-from-a-calendar)).
 - **Alert**, an event of type `watched`, `emergency` or `overhead` (an aircraft close by) for each alert, with its words
   in **Last alert**: an automation can send them to a phone.
 - **Speaker**, on the P4 boards: a media player for announcements (text to speech) and media, whose volume is the

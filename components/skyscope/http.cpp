@@ -40,6 +40,8 @@ namespace {
 struct Fill {
   Body *body;
   size_t most;
+  const Sink *sink = nullptr;  // a reply streamed (get_stream) instead of kept in `body`
+  size_t streamed = 0;
   bool too_large = false, no_memory = false;
   int retry_after_s = 0;
   std::string rate_limit;
@@ -61,6 +63,15 @@ esp_err_t on_event(esp_http_client_event_t *e) {
     if (strcasecmp(e->header_key, "x-ratelimit-reset") == 0)
       fill->rate_reset_s = std::max(0, std::atoi(e->header_value));
     if (strcasecmp(e->header_key, "Cache-Control") == 0) fill->max_age_s = max_age(e->header_value);
+    return ESP_OK;
+  }
+  if (fill && fill->sink && e->event_id == HTTP_EVENT_ON_DATA && e->data_len > 0) {
+    if (fill->too_large || fill->streamed + e->data_len > fill->most) {
+      fill->too_large = true;
+      return ESP_OK;
+    }
+    fill->streamed += e->data_len;
+    (*fill->sink)(static_cast<const char *>(e->data), e->data_len);
     return ESP_OK;
   }
   if (!fill || !fill->body || e->event_id != HTTP_EVENT_ON_DATA || e->data_len <= 0) return ESP_OK;
@@ -148,7 +159,7 @@ void divert_to(const std::string &origin) { divert_origin = origin; }
 
 namespace {
 Result request(const std::string &asked, Body &body, size_t most, const std::string &agent, const char *accept,
-               const std::string *json);
+               const std::string *json, const Sink *sink = nullptr);
 }
 
 Result get(const std::string &asked, Body &body, size_t most, const std::string &agent, const char *accept) {
@@ -157,10 +168,14 @@ Result get(const std::string &asked, Body &body, size_t most, const std::string 
 Result post_json(const std::string &url, const std::string &json, Body &body, size_t most, const std::string &agent) {
   return request(url, body, most, agent, "application/json", &json);
 }
+Result get_stream(const std::string &url, const Sink &sink, size_t most, const std::string &agent, const char *accept) {
+  Body unused;
+  return request(url, unused, most, agent, accept, nullptr, &sink);
+}
 
 namespace {
 Result request(const std::string &asked, Body &body, size_t most, const std::string &agent, const char *accept,
-               const std::string *json) {
+               const std::string *json, const Sink *sink) {
   const std::string url = diverted(asked, divert_origin);
   Result r;
   for (int attempt = 0; attempt < 2; ++attempt) {
@@ -171,7 +186,8 @@ Result request(const std::string &asked, Body &body, size_t most, const std::str
       r.error = "no HTTP client";
       return r;
     }
-    c->fill = Fill{&body, most};
+    c->fill = Fill{sink ? nullptr : &body, most};
+    c->fill.sink = sink;
     c->used = (uint32_t) (esp_timer_get_time() / 1000);
     esp_http_client_set_url(c->handle, url.c_str());
     esp_http_client_set_header(c->handle, "Accept", accept ? accept : "*/*");
@@ -199,6 +215,7 @@ Result request(const std::string &asked, Body &body, size_t most, const std::str
       r.error = esp_err_to_name(err);
       r.status = 0;
       drop(server_of(url));
+      if (sink && c->fill.streamed) break;  // its start already given: not again
       continue;
     }
     r.status = esp_http_client_get_status_code(c->handle);

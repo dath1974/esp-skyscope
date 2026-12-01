@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <ctime>
 
 namespace esphome::skyscope {
 static const char *const TAG = "skyscope";
@@ -33,14 +34,20 @@ namespace {
 // it lacks keeps its default, so an update never loses the settings.
 //
 // ESPHome reads a preference back only at the size it was written, so a larger slot is a new one: the settings
-// outgrew 1800 bytes with the sound's, and firmware from then on keeps them under PREF_HASH, reading the old slot
-// once where the new one is not there yet (an update from older firmware) and moving them over.
-constexpr uint32_t PREF_HASH = 0x5C75C0BF;
+// outgrew 1800 bytes with the sound's and 2400 with a calendar's address, and firmware from then on keeps them under
+// PREF_HASH, reading an older slot once where the new one is not there yet (an update from older firmware) and moving
+// them over.
+constexpr uint32_t PREF_HASH = 0x5C75C0C0;
 struct Stored {
   char json[MOST_STORED];
 };
-constexpr uint32_t OLD_PREF_HASH = 0x5C75C0BE;
+// The older slots, the latest first.
+constexpr uint32_t OLD_PREF_HASH = 0x5C75C0BF;
 struct OldStored {
+  char json[2400];
+};
+constexpr uint32_t OLDEST_PREF_HASH = 0x5C75C0BE;
+struct OldestStored {
   char json[1800];
 };
 constexpr uint32_t SAVE_DELAY_MS = 4000;
@@ -54,6 +61,8 @@ struct StoredStats {
   uint8_t bytes[30000];
 };
 constexpr uint32_t STATS_PREF_HASH = 0x5D57A751;
+// The calendar's next flight is in the status line once it leaves within this many seconds.
+constexpr int64_t NEXT_FLIGHT_S = 12 * 3600;
 // A tap on the map shows the Skyscope's address and range in the status line for this long.
 constexpr uint32_t ADDRESS_MS = 6000;
 // A finger picks the aircraft nearest it within this many reference pixels.
@@ -195,8 +204,14 @@ void Skyscope::load_settings_() {
   if (!pref_.load(stored.get())) {
     ESPPreferenceObject old_pref = global_preferences->make_preference<OldStored>(OLD_PREF_HASH);
     auto old = std::make_unique<OldStored>();
-    if (!old_pref.load(old.get())) return;
-    std::memcpy(stored->json, old->json, sizeof(old->json));
+    if (old_pref.load(old.get())) {
+      std::memcpy(stored->json, old->json, sizeof(old->json));
+    } else {
+      ESPPreferenceObject oldest_pref = global_preferences->make_preference<OldestStored>(OLDEST_PREF_HASH);
+      auto oldest = std::make_unique<OldestStored>();
+      if (!oldest_pref.load(oldest.get())) return;
+      std::memcpy(stored->json, oldest->json, sizeof(oldest->json));
+    }
     ESP_LOGI(TAG, "Settings from the older firmware's slot: moved to the new one");
     save_pending_ = true;
     save_at_ = millis() + SAVE_DELAY_MS;
@@ -657,6 +672,7 @@ void Skyscope::loop() {
     refresh_today_();
     refresh_radio_page_();
     take_alerts_(now);
+    calendar_tick_();
     if (now - stats_saved_at_ >= STATS_SAVE_MS) save_stats_();
   }
 }
@@ -1724,6 +1740,29 @@ std::string Skyscope::followed_state() {
   if (follower_for_ != settings_.follow) return "looking";
   return follow::PHASES[follower_.phase(millis())];
 }
+void Skyscope::follow_aircraft(const std::string &id) {
+  Settings s = settings_;
+  JsonDocument doc;
+  doc["follow"] = id;
+  std::string error;
+  if (!apply(doc.as<JsonObjectConst>(), s, error)) {
+    ESP_LOGW(TAG, "Home Assistant asked to follow \"%s\": not an aircraft's name", id.c_str());
+    return;
+  }
+  if (s.follow == settings_.follow) return;
+  ESP_LOGI(TAG, s.follow.empty() ? "Following stopped by Home Assistant" : "Following %s, for Home Assistant",
+           s.follow.c_str());
+  use_settings_(s);
+}
+std::string Skyscope::next_flight() {
+  const time_t now = ::time(nullptr);
+  if (settings_.calendar_url.empty() || now < 1600000000) return "";
+  const calendar::Leg *leg = calendar::next_leg(legs_, now, settings_.calendar_last);
+  if (!leg) return "";
+  schedule::Zone home;
+  schedule::parse(settings_.timezone, home);
+  return leg->flight + " " + calendar::when(leg->departs, now, home);
+}
 void Skyscope::set_screen_on(bool on) {
   if (on == !asleep_ || !lvgl_) return;
   // On as at a touch: sleep_or_wake_ turns the rest on, and the screen-off timer starts again.
@@ -1897,6 +1936,14 @@ void Skyscope::update_status_(uint32_t now) {
     if (!settings_.follow.empty() && !offline_) {
       where = follower_for_ == settings_.follow ? follow::status(follower_, settings_.follow, now)
                                                 : "Looking for " + settings_.follow;
+    } else if (!offline_) {
+      // The calendar's next flight, once it leaves within the next NEXT_FLIGHT_S: "Next UA1234 14:05".
+      const time_t unix = ::time(nullptr);
+      const calendar::Leg *leg = settings_.calendar_url.empty() || unix < 1600000000
+                                     ? nullptr
+                                     : calendar::next_leg(legs_, unix, settings_.calendar_last);
+      if (leg && leg->departs - unix <= NEXT_FLIGHT_S)
+        where += std::string(where.empty() ? "" : "  \xC2\xB7  ") + "Next " + next_flight();
     }
     status = (where.empty() ? std::string() : where + "  \xC2\xB7  ") + std::to_string(shown_count_) + " aircraft";
     // While the preferred exchange waits, how long it still waits. Where the aircraft come from is in the credits.
@@ -1939,6 +1986,39 @@ void Skyscope::update_status_(uint32_t now) {
 // ---------------------------------------------------------------- following an aircraft (follow.h)
 
 namespace esphome::skyscope {
+// Flights from a calendar (calendar.h): twice a second, the legs the worker last read, and the next one begun once its
+// time comes (calendar.h next_step says when, and when one is given up). The person's own follow is never replaced.
+void Skyscope::calendar_tick_() {
+  {
+    std::lock_guard<std::mutex> guard(lock_);
+    if (shared_.calendar_rev != legs_rev_) {
+      legs_rev_ = shared_.calendar_rev;
+      legs_ = shared_.calendar.legs;
+    }
+  }
+  const time_t now = ::time(nullptr);
+  if (settings_.calendar_url.empty() || now < 1600000000 || resetting_) return;
+  const bool found = !settings_.follow.empty() && follower_for_ == settings_.follow && follower_.known();
+  const calendar::Step step = calendar::next_step(legs_, now, settings_.calendar_lead_min * 60, settings_.follow,
+                                                  settings_.calendar_follow, settings_.calendar_last, found);
+  if (step.what == calendar::NOTHING) return;
+  Settings s = settings_;
+  if (step.what == calendar::START) {
+    const long minutes = (long) ((step.leg.departs - now) / 60);
+    ESP_LOGI(TAG, "Calendar: following %s, %s %ld min", step.leg.flight.c_str(), minutes >= 0 ? "leaving in" : "left",
+             minutes >= 0 ? minutes : -minutes);
+    s.follow = step.leg.flight;
+    s.follow_hex.clear();
+    s.calendar_follow = step.leg.flight;
+    s.calendar_last = (uint32_t) step.leg.departs;
+  } else {
+    ESP_LOGI(TAG, "Calendar: %s not found, given up", settings_.follow.c_str());
+    s.follow.clear();
+    s.follow_hex.clear();
+  }
+  use_settings_(s);
+}
+
 void Skyscope::follow_tick_(uint32_t now) {
   {
     std::lock_guard<std::mutex> guard(lock_);

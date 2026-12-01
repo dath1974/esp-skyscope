@@ -389,6 +389,7 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
         }
       }
     }
+    if (!shared_.settings.calendar_url.empty()) calendar_json_(out["calendar"].to<JsonObject>());
     if (card_fitted_) card_json_(out["card"].to<JsonObject>(), shared_.card);
     send_json(request, 200, out);
     return;
@@ -916,6 +917,30 @@ void Skyscope::on_ota_global_state(ota::OTAState state, float, uint8_t, ota::OTA
   if (install_.uploading) lv_refr_now(nullptr);
 }
 #endif
+// The calendar (calendar.h): when it was last read and why it failed, and each flight about now with its times (Unix
+// seconds), whether it can be followed (its callsign known), whether it has been begun, and its departure in words on
+// the Skyscope's clock.
+__attribute__((noinline)) void Skyscope::calendar_json_(JsonObject out) const {
+  const Shared::Calendar &c = shared_.calendar;
+  const int64_t now = ::time(nullptr);
+  schedule::Zone home;
+  schedule::parse(shared_.settings.timezone, home);
+  out["error"] = c.error;
+  out["read_s"] = c.read_at ? (int64_t) (now - c.read_at) : -1;
+  out["events"] = c.events;
+  out["following"] = !shared_.settings.follow.empty() && shared_.settings.follow == shared_.settings.calendar_follow;
+  JsonArray legs = out["legs"].to<JsonArray>();
+  for (const calendar::Leg &l : c.legs) {
+    JsonObject o = legs.add<JsonObject>();
+    o["flight"] = l.flight;
+    o["known"] = l.known;
+    o["departs"] = l.departs;
+    o["arrives"] = l.arrives;
+    o["when"] = calendar::when(l.departs, now, home);
+    o["begun"] = l.departs <= (int64_t) shared_.settings.calendar_last;
+  }
+}
+
 void Skyscope::card_json_(JsonObject out, const Shared::Card &c) const {
   out["mounted"] = c.mounted;
   out["error"] = c.error;

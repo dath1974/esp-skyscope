@@ -142,6 +142,9 @@ constexpr uint32_t AIRSPACE_RETRY_FIRST_MS = 30000, AIRSPACE_RETRY_MOST_MS = 15 
 constexpr uint32_t AIRSPACE_KEEP_AFTER_MS = 60000;
 const char *const AIRSPACE_NVS = "skyscope_air", *const AIRSPACE_NVS_KEY = "map";
 constexpr int TILE_UNREADABLE_MOST = 3;
+// The calendar (calendar.h) is read every 30 minutes: a flight added or moved is seen well before it leaves. A reading
+// that failed is tried again in a minute, then twice as long each time, at most the 30 minutes.
+constexpr uint32_t CALENDAR_EVERY_MS = 30 * 60000, CALENDAR_RETRY_FIRST_MS = 60000;
 // The map card (card.h): a download asks a tile every DOWNLOAD_GAP_MS at most, only while the map shown is whole; a
 // tile that fails waits 2 s, then twice as long each time, at most 5 minutes, and after DOWNLOAD_TRIES is left out.
 // Its record on the card is written every DOWNLOAD_SAVE_EVERY tiles. Nothing more is written to a card with less than
@@ -400,6 +403,9 @@ void Skyscope::worker_() {
   size_t follow_next = 0;
   uint32_t follow_due = 0, exchange_at = 0;
   uint32_t near_due = 0;  // the next ask for the radio's page (hearing.h)
+  // The calendar (calendar.h): the address last read, when it is read next, and how long a failed reading waits.
+  std::string calendar_for, calendar_airline_for;
+  uint32_t calendar_due = 0, calendar_wait = 0;
   // Its route (follow.h): the callsign it was asked for, and when it may be asked again.
   std::string route_for;
   uint32_t route_due = 0;
@@ -599,7 +605,7 @@ void Skyscope::worker_() {
     {
       const uint32_t at = millis();
       for (uint32_t *due : {&feed_due, &airspace_due, &follow_due, &near_due, &route_due, &job_due, &radar_check_due,
-                            &radar_step_due})
+                            &radar_step_due, &calendar_due})
         ticks::keep_past(*due, at);
       ticks::expire(routes_down_until, at);
       ticks::expire(hexdb_down_until, at);
@@ -914,6 +920,57 @@ void Skyscope::worker_() {
         save_job();
       }
       publish_card();
+    }
+
+    // ---- The calendar's flights (calendar.h): read every CALENDAR_EVERY_MS, at once for a new address, and after a
+    // failure again in CALENDAR_RETRY_FIRST_MS, twice as long each time it fails again, up to CALENDAR_EVERY_MS. Read
+    // with the screen off too, so a flight that leaves meanwhile is followed when the screen comes on; not before the
+    // clock is set, as the flights kept are those about now. The address is never logged: it reads the whole calendar.
+    if (saved.calendar_url != calendar_for) {
+      calendar_for = saved.calendar_url;
+      calendar_due = millis();
+      calendar_wait = 0;
+      std::lock_guard<std::mutex> guard(lock_);
+      shared_.calendar = Shared::Calendar{};
+      shared_.calendar_rev++;
+    }
+    // A new airline changes which flights the calendar names: read it again now.
+    if (saved.calendar_airline != calendar_airline_for) {
+      calendar_airline_for = saved.calendar_airline;
+      calendar_due = millis();
+      calendar_wait = 0;
+    }
+    if (!calendar_for.empty() && connected && !updating && unix_now() && (int32_t) (millis() - calendar_due) >= 0) {
+      schedule::Zone home;
+      schedule::parse(saved.timezone, home);
+      calendar::Reader reader(unix_now(), home, calendar_airline_for);
+      const uint32_t began = millis();
+      const http::Result r = http::get_stream(
+          calendar::fetch_url(calendar_for), [&](const char *data, size_t size) { reader.feed(data, size); },
+          calendar::MOST_BYTES, agent_, "text/calendar");
+      std::vector<calendar::Leg> legs = reader.finish();
+      std::string error;
+      if (r.status != 200) error = r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error;
+      else if (!reader.calendar()) error = "not a calendar (iCal)";
+      if (error.empty()) {
+        calendar_wait = 0;
+        calendar_due = millis() + CALENDAR_EVERY_MS;
+        ESP_LOGI(TAG, "Calendar: %u events, %u flights about now, read in %u ms", (unsigned) reader.events(),
+                 (unsigned) legs.size(), (unsigned) (millis() - began));
+      } else {
+        calendar_wait = std::min(CALENDAR_EVERY_MS, calendar_wait ? calendar_wait * 2 : CALENDAR_RETRY_FIRST_MS);
+        calendar_due = millis() + calendar_wait;
+        ESP_LOGW(TAG, "Calendar: %s, again in %u s", error.c_str(), (unsigned) (calendar_wait / 1000));
+      }
+      std::lock_guard<std::mutex> guard(lock_);
+      // A failed reading keeps the flights already read: a calendar out of reach a while is no reason to drop them.
+      if (error.empty()) {
+        shared_.calendar.legs = std::move(legs);
+        shared_.calendar.read_at = unix_now();
+        shared_.calendar.events = reader.events();
+      }
+      shared_.calendar.error = error;
+      shared_.calendar_rev++;
     }
 
     // ---- The aircraft followed: a new one looked for afresh; until it is found, each way of asking for it in turn and

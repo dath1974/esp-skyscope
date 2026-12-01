@@ -19,6 +19,7 @@ CALLED = {
     "sightings.h": ["csv_line", "csv_header", "stats_json"],
     "follow.h": ["status", "age_text"],
     "card.h": ["made_words", "kind_of", "maker_name", "map_of"],
+    "calendar.h": ["when"],
 }
 
 

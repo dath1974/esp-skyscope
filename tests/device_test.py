@@ -241,6 +241,44 @@ def test_basics(screen: Screen, run: Run, original: dict):
     run.check(screen.json("/api/debug", {"planes": 1})[0] == 400, "a wrong value is refused")
 
 
+def test_calendar(screen: Screen, run: Run, original: dict):
+    """Flights from a calendar (calendar.h): the mock's calendar read, its flight due now followed as the calendar's
+    own, and a follow by hand left alone. A Skyscope with a calendar of its own is left out: its address is never sent
+    back, so a test could not put it back."""
+    import mock_services
+
+    print("Flights from a calendar")
+    if original.get("calendar_set"):
+        print("  (this Skyscope has a calendar of its own, which a test could not put back: left out)")
+        return
+    try:
+        status, answer = screen.json("/api/settings", {"calendar_url": mock_services.CALENDAR_URL,
+                                                       "calendar_lead_min": 30})
+        run.check(status == 200 and answer.get("calendar_set") is True and "calendar_url" not in answer,
+                  "the calendar's address is taken, and never sent back")
+        calendar = wait_for(lambda: (lambda c: c if c and c.get("read_s", -1) >= 0 else None)(
+            screen.json("/api/status")[1].get("calendar")), 30, 1)
+        if not run.check(calendar is not None and not calendar["error"], "the calendar is read", str(calendar)):
+            return
+        flights = [leg["flight"] for leg in calendar["legs"]]
+        run.check(flights == mock_services.CALENDAR_FLIGHTS, f"its flights: {', '.join(flights)}")
+        live = wait_for(lambda: (lambda s: s if s.get("follow", {}).get("state") == "live" else None)(
+            screen.json("/api/status")[1]), 60, 2)
+        run.check(live is not None and live["follow"]["asked"] == mock_services.CALENDAR_FLIGHTS[0],
+                  "the flight due now is followed, and found")
+        run.check(screen.json("/api/status")[1]["calendar"]["following"], "as the calendar's own")
+        screen.json("/api/settings", {"follow": "N12345"})
+        time.sleep(3)
+        run.check(screen.json("/api/settings")[1]["follow"] == "N12345", "an aircraft followed by hand is left alone")
+    finally:
+        screen.json("/api/settings", {"calendar_url": "", "follow": original.get("follow", ""),
+                                      "calendar_follow": original.get("calendar_follow", ""),
+                                      "calendar_last": original.get("calendar_last", 0),
+                                      "calendar_lead_min": original.get("calendar_lead_min", 30)})
+        left = wait_for(lambda: not differing(screen, original) or None, 20, 1)
+        run.check(left is not None, "every setting put back", differing(screen, original))
+
+
 def test_firmware(screen: Screen, run: Run):
     print("Firmware")
     status, f = screen.json("/api/firmware")
@@ -1735,6 +1773,7 @@ def against_mock(screen: Screen, run: Run, args):
             test_soak(screen, run, args.soak, args.churn, server, args.asleep)
         else:
             test_basics(screen, run, test)
+            test_calendar(screen, run, test)
             test_airspace(screen, run, test, server)
             if not args.no_touch:
                 test_touch(screen, run, test, server)

@@ -47,6 +47,7 @@
 #include "airspace.h"
 #include "asleep.h"
 #include "beam.h"
+#include "calendar.h"
 #include "card_io.h"
 #include "emblem.h"
 #include "feed.h"
@@ -193,6 +194,12 @@ class Skyscope : public Component,
   float nearest_nm();           // NAN for none
   float nearest_altitude_ft();  // NAN for none, or on the ground
   std::string followed_state();  // "" while none is followed; else looking, live, lost, landed or gave_up
+  // Home Assistant's Follow an aircraft: the aircraft followed as it was asked for ("" for none), and a new one to follow
+  // ("" stops), as the web page's field does.
+  std::string follow_asked() const { return settings_.follow; }
+  void follow_aircraft(const std::string &id);
+  // The calendar's next flight (calendar.h) in words, "UA1234 Tue 14:05"; "" for none or no calendar.
+  std::string next_flight();
   bool screen_on() const { return !asleep_; }
   void set_screen_on(bool on);
   int brightness() const { return settings_.brightness; }
@@ -302,6 +309,15 @@ class Skyscope : public Component,
     std::string follower_for;
     uint32_t follower_rev = 0;
     follow::Route route;  // where it flies from and to (follow.h)
+    // worker -> loop and web: the flights read from the calendar (calendar.h), why the last reading failed ("" when it
+    // did not), when it was last read (Unix seconds, 0 never), how many events it had and whether it was a calendar.
+    struct Calendar {
+      std::vector<calendar::Leg> legs;
+      std::string error;
+      uint32_t read_at = 0;
+      size_t events = 0;
+    } calendar;
+    uint32_t calendar_rev = 0;
     // loop -> worker: the aircraft picked on the glass, for the route on its card; worker -> loop: that route.
     follow::RouteAsk route_ask;
     uint32_t route_ask_rev = 0;
@@ -551,6 +567,8 @@ class Skyscope : public Component,
   __attribute__((noinline)) void metrics_reply_(AsyncWebServerRequest *request);
   // The map card's state for the API (web.cpp), from a copy of Shared::Card.
   void card_json_(JsonObject out, const Shared::Card &c) const;
+  // The calendar's flights for /api/status (calendar.h), under lock_: never its address.
+  void calendar_json_(JsonObject out) const;
   // Off a network, a Skyscope with a radio shows the radar from it alone (offline.h). shown_ is settings_ as the glass
   // shows them: the same, or offline::shown of them. Drawing goes by shown_; what is saved and edited is settings_.
   // Following an aircraft (follow.h) moves the view's middle with it, and so shown_ is follow::shown of them too.
@@ -616,6 +634,10 @@ class Skyscope : public Component,
   tiles::Plan plan_for_(const Settings &shown) const;
   bool following_() const { return center_.on; }
   void follow_tick_(uint32_t now);  // the follower from the worker, the view moved with the aircraft, a landing's stop
+  // Flights from a calendar (calendar.h): its legs as the worker last read them, and each begun and given up in turn.
+  std::vector<calendar::Leg> legs_;
+  uint32_t legs_rev_{0};
+  void calendar_tick_();
   // The view's middle there (and the range `range_nm`, where it is one), its frame planned, the glass as it was moved
   // to it meanwhile.
   void set_center_(const follow::Center &c, int range_nm = 0);

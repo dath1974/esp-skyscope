@@ -15,8 +15,8 @@ curl -u admin:<password> http://<skyscope>/api/stats    # with a password set
 
 | Request | What it does |
 |---|---|
-| `GET /api/settings` | every setting, but the password: `password_set` says whether there is one |
-| `POST /api/settings` | changes the settings given in a JSON object, leaving the rest. A wrong value answers 400 with `{"error": "<key>"}` and changes nothing. `{"follow": "BAW286"}` follows an aircraft, `{"follow": ""}` stops; `{"password": "..."}` sets the password, `{"password": ""}` removes it; `{"tour": true}` shows the tour on the glass again |
+| `GET /api/settings` | every setting, but the password and the calendar's address: `password_set` and `calendar_set` say whether there is one |
+| `POST /api/settings` | changes the settings given in a JSON object, leaving the rest. A wrong value answers 400 with `{"error": "<key>"}` and changes nothing. `{"follow": "BAW286"}` follows an aircraft, `{"follow": ""}` stops; `{"password": "..."}` sets the password, `{"password": ""}` removes it; `{"calendar_url": "https://..."}` (or `webcal://`) sets the calendar of flights to follow, `{"calendar_url": ""}` forgets it; `{"calendar_airline": "AA"}` (or an ICAO code, `"AAL"`) takes a flight the calendar names by number alone as that airline's; `{"tour": true}` shows the tour on the glass again |
 | `GET /api/status` | how the Skyscope is doing ([below](#get-apistatus)) |
 | `GET /api/aircraft` | the aircraft of the last report |
 | `GET /api/stats` | what the Skyscope has seen in its range today ([below](#get-apistats)) |
@@ -67,6 +67,13 @@ A watched aircraft in the settings is `{"id": "N12345", "color": "red"}`. The Sk
 - **Following** (`follow`): what was asked, its `state` (looking, live, lost, landed or gave_up), the status line's
   words, and once found the aircraft's hex, callsign, registration, position, whether that is `estimated`, and seconds
   since it was last heard.
+- **The calendar** (`calendar`, while one is set; never its address): `read_s`, seconds since it was
+  last read (-1 not yet), `error` from the last reading ("" when it was read), `events` in it,
+  `following` (true while the aircraft followed is the calendar's), and `legs`, its flights about
+  now, earliest first: each `flight`, `departs` and `arrives` (Unix seconds), `when` it leaves on
+  the Skyscope's clock (`Tue 14:05`), `known` (false for a flight whose callsign cannot be told,
+  which is not followed: an airline's the Skyscope does not know, or a number alone, `2183`, with no
+  `calendar_airline` set) and `begun`.
 - **The speaker** (`speaker`: true on a Skyscope with one; absent otherwise).
 - **The radio** (`radio`, P4 only): what it is doing, messages a second and in all, errors mended and checksums failed,
   aircraft heard and placed, samples dropped, its gain and noise floor.

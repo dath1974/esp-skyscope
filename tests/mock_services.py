@@ -5,9 +5,11 @@ have asked the world, as /<server>/<path>: http://<mock>:8095/tile.openstreetmap
 what each service would, in its own form, at the mock's place: map tiles of every map (a checkered square, each its own
 color; the layers of place names a few marks on nothing), the FAA's airspace and runways and its airports, places by
 name, the weather (METAR, TAF, MOS, SIGMETs, G-AIRMETs, pilot reports), the weather radar's latest scan and its tiles,
-and the ADS-B exchanges' aircraft. What each is is known, so a test can say exactly what the Skyscope should make of it:
+the ADS-B exchanges' aircraft, and a calendar of flights (Google's, iCloud's and Outlook's addresses alike:
+CALENDAR_LEGS). What each is is known, so a test can say exactly what the Skyscope should make of it:
 
-    AREAS (Class B, C and two D), RUNWAYS (three, two at a towered airport), STATION, AIRPORT, PLACE_NAME
+    AREAS (Class B, C and two D), RUNWAYS (three, two at a towered airport), STATION, AIRPORT, PLACE_NAME,
+    CALENDAR_LEGS
 
 Anything else is 404, noted as "unknown" so a test can say nothing went unanswered. Python's standard library only.
 """
@@ -35,6 +37,15 @@ RUNWAYS = [("MOCK-B-AIRPORT", (-1.0, -0.6), (0.6, 1.0), 12000), ("MOCK-B-AIRPORT
 STATION = "KTST"  # the weather station at the place, and its airport
 AIRPORT = {"IDENT": "TST", "ICAO_ID": STATION, "NAME": "MOCK TEST INTL", "SERVCITY": "TESTVILLE", "STATE": "NY"}
 PLACE_NAME = "Testville"
+
+# The calendar's flights (calendar.h) at its address, CALENDAR_URL: (its title, minutes from now it leaves, minutes it
+# flies). The first names an aircraft of the mock's (mock_feed.py's NORTH5) in brackets, due now, so a Skyscope given
+# the calendar follows it; the second is due later. CALENDAR_FLIGHTS are the flights the Skyscope makes of them. Any
+# other calendar's address (a Skyscope's own, sent to the mock) is answered with an empty calendar, so no flight of
+# its own is followed while it is tested.
+CALENDAR_URL = "https://calendar.google.com/calendar/ical/mock%40group.calendar.google.com/private-0/basic.ics"
+CALENDAR_LEGS = [("Mock leg [NORTH5]", 10, 90), ("UA 1234 TST-ORD", 360, 150)]
+CALENDAR_FLIGHTS = ["NORTH5", "UA1234"]
 
 # The servers each map's tiles come from, as tiles.h names them, by map setting.
 TILE_SERVERS = {"streets": "server.arcgisonline.com", "satellite": "server.arcgisonline.com",
@@ -172,6 +183,22 @@ def ip_place(lat, lon) -> dict:
             "cityName": PLACE_NAME, "regionName": "New York", "isProxy": False}
 
 
+def calendar(now: float, ours: bool = True) -> bytes:
+    """A calendar as Google writes one: times in UTC, a line folded, an event that names no flight among them. Not
+    `ours`: the calendar empty."""
+    stamp = lambda t: time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(t))
+    lines = ["BEGIN:VCALENDAR", "PRODID:-//Mock//Skyscope tests//EN", "VERSION:2.0"]
+    if not ours:
+        return ("\r\n".join(lines + ["END:VCALENDAR"]) + "\r\n").encode()
+    for title, leaves, flies in CALENDAR_LEGS:
+        start = now + leaves * 60
+        lines += ["BEGIN:VEVENT", "DTSTART:" + stamp(start), "DTEND:" + stamp(start + flies * 60),
+                  "SUMMARY:" + title, "END:VEVENT"]
+    lines += ["BEGIN:VEVENT", "DTSTART:" + stamp(now + 3600), "SUMMARY:Lunch, with a title long enough to be fo",
+              " lded as Google folds them", "END:VEVENT", "END:VCALENDAR"]
+    return ("\r\n".join(lines) + "\r\n").encode()
+
+
 def tile_numbers(parts, xy: bool):
     """z, x, y from the end of a tile's path: {z}/{x}/{y}(.png) or ArcGIS's {z}/{y}/{x}."""
     z, a, b = (int(p.split(".")[0]) for p in parts[-3:])
@@ -225,6 +252,11 @@ def answer(path: str, lat: float, lon: float, now: float, aircraft):
             return as_json("photo", photo(rest.removeprefix("pub/photos/hex/")))
         if server == "cdn.planespotters.net" and rest.endswith(".jpg"):
             return 200, "image/jpeg", PHOTO_JPEG, "photo-image"
+        if (server == "calendar.google.com" and rest.startswith("calendar/ical/")) or (
+                re.fullmatch(r"p\d+-caldav\.icloud\.com", server) and rest.startswith("published/")) or (
+                server in ("outlook.office365.com", "outlook.live.com") and rest.startswith("owa/calendar/")):
+            ours = parsed.path == urllib.parse.urlsplit(CALENDAR_URL.replace("https://", "/")).path
+            return 200, "text/calendar", calendar(now, ours), "calendar"
         if server in ("opendata.adsb.fi", "api.adsb.lol"):
             # An aircraft looked up worldwide (follow.h): by callsign, registration or hex, only the aircraft that match.
             lookup = re.match(r"(?:api/)?v2/(callsign|reg|registration|hex)/([^/]+)$", rest)
@@ -343,11 +375,12 @@ def write_fixtures(folder: str, lat: float = 40.6413, lon: float = -73.7781, now
              "exchange": "/opendata.adsb.fi/api/v2/lat/40.6/lon/-73.7/dist/25",
              "lookup": "/api.adsb.lol/v2/callsign/MOCK1",
              "photo": "/api.planespotters.net/pub/photos/hex/E00001",
-             "hexdb-route": "/hexdb.io/api/v2/routes/MOCK1"}
+             "hexdb-route": "/hexdb.io/api/v2/routes/MOCK1",
+             "calendar": CALENDAR_URL.replace("https://", "/")}
     for name, path in paths.items():
-        status, _, body, what = answer(path, lat, lon, now, lambda: plane)
+        status, kind, body, what = answer(path, lat, lon, now, lambda: plane)
         assert status == 200 and what == name, (name, status, what)
-        with open(os.path.join(folder, name + ".json"), "wb") as f:
+        with open(os.path.join(folder, name + (".ics" if kind == "text/calendar" else ".json")), "wb") as f:
             f.write(body)
     status, _, body, what = post_answer("/api.adsb.lol/api/0/routeset", json.dumps(
         {"planes": [{"callsign": "MOCK1", "lat": lat, "lng": lon}]}).encode(), lat, lon)

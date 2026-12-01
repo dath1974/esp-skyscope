@@ -117,6 +117,18 @@ struct Settings {
   // number (BA286) or an ICAO hex; "" for none. follow_hex is its transponder's address once found, kept so a restart
   // over an ocean still knows which aircraft it is.
   std::string follow, follow_hex;
+  // Flights from a calendar (calendar.h): its iCal address, "" for none, and how many minutes before each flight leaves
+  // it is followed. The address reads the whole calendar, so it is kept as the password is: never written out but to
+  // the stored copy (the API says only whether there is one, `calendar_set`). calendar_follow is the aircraft the
+  // calendar last began following (a follow other than it is the person's own) and calendar_last the Unix time that
+  // leg left, so no leg is begun twice.
+  std::string calendar_url;
+  int calendar_lead_min = 30;
+  // The airline whose crew the calendar is (IATA "AA" or ICAO "AAL"), "" for none: an airline's own crew calendar
+  // writes its pilot's flights by number alone ("Flight: 2183 PHX-BOI"), and they are taken as this airline's.
+  std::string calendar_airline;
+  std::string calendar_follow;
+  uint32_t calendar_last = 0;
   // The followed aircraft's own label, whatever the others' are: a controller's data block unless chosen otherwise.
   LabelKind follow_label = LABEL_SCOPE;
   // Minutes of the followed aircraft's track, 0 for its whole flight since it was found.
@@ -170,9 +182,9 @@ struct Settings {
   // Set again, the Skyscope shows it again.
   bool tour = true;
 };
-constexpr size_t MOST_PASSWORD = 32;
+constexpr size_t MOST_PASSWORD = 32, MOST_CALENDAR_URL = 300;
 // The stored copy's slot (skyscope.cpp Stored): every setting at its longest fits it, with room to grow.
-constexpr size_t MOST_STORED = 2400;
+constexpr size_t MOST_STORED = 3000;
 constexpr const char *WEB_USER = "admin";
 
 // Whether the radar's scope is drawn, and whether its beam turns: the beam goes around the scope's rose, so not without
@@ -281,6 +293,12 @@ inline void to_json(const Settings &s, JsonObject o, bool secrets = false) {
   }
   o["follow"] = s.follow;
   o["follow_hex"] = s.follow_hex;
+  if (secrets) o["calendar_url"] = s.calendar_url;
+  else o["calendar_set"] = !s.calendar_url.empty();
+  o["calendar_lead_min"] = s.calendar_lead_min;
+  o["calendar_airline"] = s.calendar_airline;
+  o["calendar_follow"] = s.calendar_follow;
+  o["calendar_last"] = s.calendar_last;
   o["follow_label"] = LABELS[s.follow_label];
   o["follow_track_min"] = s.follow_track_min;
   o["own_range_nm"] = s.own_range_nm;
@@ -444,6 +462,49 @@ inline bool apply(JsonObjectConst o, Settings &s, std::string &error) {
     n.follow_hex = hex;
   }
   if (n.follow.empty()) n.follow_hex.clear();
+  // A calendar's address: https, http, or Apple's webcal:// (asked as https, calendar.h fetch_url). Printable, no
+  // spaces; empty forgets it.
+  if (!o["calendar_url"].isNull()) {
+    const char *u = o["calendar_url"].as<const char *>();
+    if (!u || std::strlen(u) > MOST_CALENDAR_URL) return fail("calendar_url");
+    const std::string url = u;
+    for (char c : url)
+      if ((unsigned char) c <= 0x20 || (unsigned char) c > 0x7E) return fail("calendar_url");
+    if (!url.empty() && url.rfind("https://", 0) != 0 && url.rfind("http://", 0) != 0 &&
+        url.rfind("webcal://", 0) != 0 && url.rfind("webcals://", 0) != 0)
+      return fail("calendar_url");
+    n.calendar_url = url;
+  }
+  if (!number("calendar_lead_min", n.calendar_lead_min, 0, 240)) return fail("calendar_lead_min");
+  // An airline's code: IATA's two characters (letters or digits, not two digits) or ICAO's three letters.
+  if (!o["calendar_airline"].isNull()) {
+    const char *t = o["calendar_airline"].as<const char *>();
+    if (!t) return fail("calendar_airline");
+    std::string code;
+    for (const char *c = t; *c; ++c)
+      if (*c != ' ') code += (char) std::toupper((unsigned char) *c);
+    bool letters = true, alnum = true;
+    for (char c : code) {
+      if (!std::isupper((unsigned char) c)) letters = false;
+      if (!std::isupper((unsigned char) c) && !std::isdigit((unsigned char) c)) alnum = false;
+    }
+    const bool iata = code.size() == 2 && alnum && !(std::isdigit((unsigned char) code[0]) &&
+                                                     std::isdigit((unsigned char) code[1]));
+    if (!code.empty() && !iata && !(code.size() == 3 && letters)) return fail("calendar_airline");
+    n.calendar_airline = code;
+  }
+  if (!o["calendar_follow"].isNull()) {
+    const char *t = o["calendar_follow"].as<const char *>();
+    if (!t) return fail("calendar_follow");
+    const std::string id = follow_id(t);
+    if (id.size() > 10) return fail("calendar_follow");
+    n.calendar_follow = id;
+  }
+  if (!o["calendar_last"].isNull()) {
+    JsonVariantConst v = o["calendar_last"];
+    if (!v.is<uint32_t>()) return fail("calendar_last");
+    n.calendar_last = v.as<uint32_t>();
+  }
   if (!choice("follow_label", n.follow_label, LABELS)) return fail("follow_label");
   if (!number("follow_track_min", n.follow_track_min, 0, 1440)) return fail("follow_track_min");
   if (!number("own_range_nm", n.own_range_nm, 0, MAX_RANGE_NM)) return fail("own_range_nm");

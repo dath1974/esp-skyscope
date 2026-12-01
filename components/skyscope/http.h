@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <string>
 
 namespace sky::http {
@@ -71,6 +72,12 @@ void divert_to(const std::string &origin);
 void close_idle(uint32_t now, uint32_t idle_ms);
 // GETs `url` into `body`, at most `most` bytes, sending `agent` as its User-Agent.
 Result get(const std::string &url, Body &body, size_t most, const std::string &agent, const char *accept = nullptr);
+// A reply taken a piece at a time as it comes, rather than kept whole: a calendar can be megabytes.
+using Sink = std::function<void(const char *data, size_t size)>;
+// GETs `url` into `sink`, at most `most` bytes in all. A reply that broke off once some of it had come is not asked
+// again (the sink would be given its start twice): it fails.
+Result get_stream(const std::string &url, const Sink &sink, size_t most, const std::string &agent,
+                  const char *accept = nullptr);
 // POSTs `json` to `url`, its answer into `body` as get() does.
 Result post_json(const std::string &url, const std::string &json, Body &body, size_t most, const std::string &agent);
 }  // namespace sky::http

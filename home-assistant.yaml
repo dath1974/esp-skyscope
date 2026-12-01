@@ -1,5 +1,6 @@
 # The Skyscope in Home Assistant, through ESPHome's own API: what it sees (the aircraft in range now and today, the nearest,
-# the aircraft followed, each alert as it comes), and the Skyscope itself (on or off, its brightness). Home Assistant finds
+# the aircraft followed, the calendar's next flight, each alert as it comes), and the Skyscope itself (on or off, its
+# brightness, the aircraft it follows). Home Assistant finds
 # the Skyscope on the network by itself; add it there, and Home Assistant gives it a key of its own (no key is written
 # in here, as every Skyscope runs the same firmware). A Skyscope that is never added carries on as before.
 #
@@ -52,6 +53,12 @@ text_sensor:
     icon: mdi:airplane-search
     update_interval: 30s
     lambda: return id(skyscope_device).followed_state();
+  # The calendar's next flight to follow (calendar.h), "UA1234 Tue 14:05"; empty for none, or no calendar.
+  - platform: template
+    name: Next flight
+    icon: mdi:calendar-clock
+    update_interval: 60s
+    lambda: return id(skyscope_device).next_flight();
   # The words of the latest alert, set as each one comes (below).
   - platform: template
     id: last_alert
@@ -90,6 +97,19 @@ switch:
       - lambda: id(skyscope_device).set_screen_on(true);
     turn_off_action:
       - lambda: id(skyscope_device).set_screen_on(false);
+
+# The aircraft to follow, as the web page's field takes it: a registration, callsign or flight number; empty stops. An
+# automation can set it from a calendar of Home Assistant's own, or from anything else.
+text:
+  - platform: template
+    name: Follow an aircraft
+    icon: mdi:airplane-search
+    mode: text
+    max_length: 12
+    update_interval: 10s
+    lambda: return id(skyscope_device).follow_asked();
+    set_action:
+      - lambda: id(skyscope_device).follow_aircraft(x);
 
 number:
   - platform: template

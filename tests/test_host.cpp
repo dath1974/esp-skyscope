@@ -13,6 +13,7 @@
 #include "../components/skyscope/asleep.h"
 #include "../components/skyscope/airspace.h"
 #include "../components/skyscope/beam.h"
+#include "../components/skyscope/calendar.h"
 #include "../components/skyscope/card.h"
 #include "../components/skyscope/colorpick.h"
 #include "../components/skyscope/emblem.h"
@@ -422,9 +423,56 @@ static void test_settings() {
   s.password = std::string(MOST_PASSWORD, 'x');
   s.timezone = std::string(60, 'T');
   s.weather_station = "KJFK";
+  s.calendar_url = "https://" + std::string(MOST_CALENDAR_URL - 8, 'c');
+  s.calendar_follow = std::string(10, 'C');
+  s.calendar_last = 4000000000u;
   JsonDocument full;
   to_json(s, full.to<JsonObject>(), true);
+  std::printf("  stored settings at their longest: %u of %u bytes\n", (unsigned) measureJson(full),
+              (unsigned) MOST_STORED);
   CHECK(measureJson(full) < MOST_STORED - 300);
+  // The calendar's address is kept as the password is: in the stored copy only, the API saying whether there is one.
+  {
+    JsonDocument shown;
+    to_json(s, shown.to<JsonObject>());
+    CHECK(shown["calendar_url"].isNull() && shown["calendar_set"] == true && full["calendar_url"] == s.calendar_url);
+    Settings back;
+    JsonDocument kept;
+    for (const char *key : {"calendar_url", "calendar_follow", "calendar_last", "calendar_lead_min"})
+      kept[key] = full[key];
+    CHECK(apply(kept.as<JsonObjectConst>(), back, error) && back.calendar_url == s.calendar_url &&
+          back.calendar_last == 4000000000u && back.calendar_follow == s.calendar_follow);
+    Settings c;
+    JsonDocument change;
+    for (const char *good : {"https://calendar.google.com/calendar/ical/x%40group.calendar.google.com/private-abc/basic.ics",
+                             "webcal://p55-caldav.icloud.com/published/2/abc", "http://192.168.1.5/cal.ics", ""}) {
+      change["calendar_url"] = good;
+      CHECK(apply(change.as<JsonObjectConst>(), c, error) && c.calendar_url == good);
+    }
+    for (const char *bad : {"ftp://x/cal.ics", "calendar.google.com/basic.ics", "https://x/a b.ics"}) {
+      change["calendar_url"] = bad;
+      CHECK(!apply(change.as<JsonObjectConst>(), c, error) && error == "calendar_url");
+    }
+    change["calendar_url"] = "https://" + std::string(MOST_CALENDAR_URL, 'c');
+    CHECK(!apply(change.as<JsonObjectConst>(), c, error) && error == "calendar_url");
+    change.clear();
+    change["calendar_lead_min"] = 241;
+    CHECK(!apply(change.as<JsonObjectConst>(), c, error) && error == "calendar_lead_min");
+    change["calendar_lead_min"] = 45;
+    CHECK(apply(change.as<JsonObjectConst>(), c, error) && c.calendar_lead_min == 45);
+    CHECK(Settings{}.calendar_lead_min == 30);
+    // The person's airline: IATA's two characters or ICAO's three letters, made capitals; empty for none.
+    for (const char *good : {"AA", "aal", "B6", "9C", "ENY", ""}) {
+      change["calendar_airline"] = good;
+      std::string upper = good;
+      for (char &ch : upper) ch = (char) std::toupper((unsigned char) ch);
+      CHECK(apply(change.as<JsonObjectConst>(), c, error) && c.calendar_airline == upper);
+    }
+    for (const char *bad : {"A", "12", "AAL1", "A1L", "A-"}) {
+      change["calendar_airline"] = bad;
+      CHECK(!apply(change.as<JsonObjectConst>(), c, error) && error == "calendar_airline");
+    }
+  }
   // A receiver's address: http or https, not too long; empty is none.
   {
     Settings r;
@@ -1423,6 +1471,260 @@ static void test_beam() {
 }
 
 // Following an aircraft (follow.h): what is asked for it, how it goes when out of reach, and the view moving with it.
+// Flights from a calendar (calendar.h): the calendar read a piece at a time, its zones, the flights named in its events,
+// and which leg is followed when.
+static void test_calendar() {
+  using namespace calendar;
+  // The calendar of days.
+  CHECK(days_from_civil(1970, 1, 1) == 0 && weekday(0) == 4);
+  {
+    int y, m, d;
+    civil_from_days(days_from_civil(2028, 2, 29), y, m, d);
+    CHECK(y == 2028 && m == 2 && d == 29);
+    CHECK(weekday(days_from_civil(2026, 12, 1)) == 2);  // a Tuesday
+    CHECK(nth_weekday(2026, 3, 2, 0) == days_from_civil(2026, 3, 8));    // the second Sunday of March
+    CHECK(nth_weekday(2026, 11, 1, 0) == days_from_civil(2026, 11, 1));  // the first of November
+    CHECK(nth_weekday(2026, 10, -1, 0) == days_from_civil(2026, 10, 25));  // the last Sunday of October
+  }
+  // Times and offsets as a calendar writes them.
+  {
+    int64_t wall;
+    bool utc, date_only;
+    CHECK(read_time("20261201T143000Z", wall, utc, date_only) && utc && !date_only &&
+          wall == days_from_civil(2026, 12, 1) * 86400 + 14 * 3600 + 30 * 60);
+    CHECK(read_time("20261201T143000", wall, utc, date_only) && !utc && !date_only);
+    CHECK(read_time("20261201", wall, utc, date_only) && date_only);
+    CHECK(!read_time("20261301T143000", wall, utc, date_only) && !read_time("2026120", wall, utc, date_only) &&
+          !read_time("20261201T1430", wall, utc, date_only) && !read_time("20260230", wall, utc, date_only));
+    int32_t off;
+    CHECK(read_offset("-0500", off) && off == -5 * 3600);
+    CHECK(read_offset("+0530", off) && off == 5 * 3600 + 1800);
+    CHECK(read_offset("+053000", off) && off == 5 * 3600 + 1800);
+    CHECK(!read_offset("0500", off) && !read_offset("+05", off));
+  }
+  // The Skyscope's own zone, summer time and all, on either side of the equator.
+  {
+    schedule::Zone pacific, sydney, utc;
+    CHECK(schedule::parse("PST8PDT,M3.2.0,M11.1.0", pacific) && schedule::parse("AEST-10AEDT,M10.1.0,M4.1.0/3", sydney));
+    const int64_t january = days_from_civil(2027, 1, 15) * 86400, july = days_from_civil(2026, 7, 15) * 86400;
+    CHECK(home_offset(pacific, january) == -8 * 3600 && home_offset(pacific, july) == -7 * 3600);
+    CHECK(home_offset(sydney, january) == 11 * 3600 && home_offset(sydney, july) == 10 * 3600);
+    CHECK(home_offset(utc, july) == 0);
+  }
+  // A flight named in an event's words.
+  {
+    bool known;
+    CHECK(flight_in("UA 1234 SFO-ORD", known) == "UA1234" && known);
+    CHECK(flight_in("UA1234", known) == "UA1234" && known);
+    CHECK(flight_in("DH DL123 ATL-JFK", known) == "DL123" && known);
+    CHECK(flight_in("Flight BA 286 to Heathrow", known) == "BA286" && known);
+    CHECK(flight_in("BA0286", known) == "BA0286" && known && follow::callsign_of("BA0286") == "BAW286");
+    CHECK(flight_in("UAL1234 deadhead", known) == "UAL1234" && known);
+    CHECK(flight_in("U2 1234", known) == "U21234" && known);
+    CHECK(flight_in("UA 5123 SFO-BOI [SKW5123]", known) == "SKW5123" && known);
+    CHECK(flight_in("Trip [N12345]", known) == "N12345" && known);
+    CHECK(flight_in("[G-EUPT]", known) == "G-EUPT" && known);
+    // An airline the Skyscope does not know: listed, not followed; only written close, at the start.
+    CHECK(flight_in("XY123 LAX-JFK", known) == "XY123" && !known);
+    CHECK(flight_in("Lunch XY123", known).empty());
+    // An airline's crew calendar: a deadhead names its airline, the pilot's own flights only their number, taken as
+    // the person's airline's; with none set, listed alone and not followed.
+    CHECK(flight_in("(DH) Flight: AA2944 BOI-DFW", known, "AA") == "AA2944" && known);
+    CHECK(flight_in("(DH) Flight: AA2944 BOI-DFW", known) == "AA2944" && known);
+    CHECK(flight_in("Flight: 2183 PHX-BOI", known, "AA") == "AA2183" && known);
+    CHECK(flight_in("Flight: 2183 PHX-BOI", known, "ENY") == "ENY2183" && known);
+    CHECK(flight_in("Flight: 2183 PHX-BOI", known) == "2183" && !known);
+    CHECK(flight_in("Flight: 2183 PHX-BOI", known, "XY") == "XY2183" && !known);
+    CHECK(flight_in("FLT 2183", known, "AA") == "AA2183" && known);
+    CHECK(flight_in("flight #12", known, "WN") == "WN12" && known);
+    CHECK(flight_in("2183 PHX-BOI", known, "AS") == "AS2183" && known);
+    CHECK(flight_in("2183 PHX BOI", known, "AS") == "AS2183" && known);
+    for (const char *none : {"Flight lesson", "Flight 12345", "2183 dinner", "Room 12 PHX-BOI", "Flightdeck 12"})
+      CHECK(flight_in(none, known, "AA").empty());
+    // Nothing that only looks a little like one.
+    for (const char *none : {"Lunch with Sam", "[External] Q3 review", "Q3 2027 plans", "Room 12", "SFO-ORD",
+                             "Call 555 1234", "ua 1234", "UA12345", "UAL", "MS 365 licenses renewed"}) {
+      const std::string found = flight_in(none, known);
+      // "MS 365" is EgyptAir's MS365 as far as words can tell: a calendar of its own for flights is the cure.
+      if (std::string(none).rfind("MS 365", 0) == 0) CHECK(found == "MS365");
+      else CHECK(found.empty());
+    }
+  }
+  const int64_t now = days_from_civil(2026, 12, 1) * 86400 + 12 * 3600;  // Tuesday 1 December 2026, 12:00 UTC
+  schedule::Zone pacific;
+  schedule::parse("PST8PDT,M3.2.0,M11.1.0", pacific);
+  auto read = [&](const std::string &text, size_t piece, Reader *out = nullptr) {
+    Reader r(now, pacific);
+    for (size_t at = 0; at < text.size(); at += piece) r.feed(text.data() + at, std::min(piece, text.size() - at));
+    std::vector<Leg> legs = r.finish();
+    if (out) *out = r;
+    return legs;
+  };
+  // Google's: times in UTC, lines folded at 75, every event the calendar ever had, a cancelled one and one all day.
+  {
+    const std::string google =
+        "BEGIN:VCALENDAR\r\nPRODID:-//Google Inc//Google Calendar 70.9054//EN\r\nVERSION:2.0\r\n"
+        "BEGIN:VEVENT\r\nDTSTART:20241201T150000Z\r\nDTEND:20241201T180000Z\r\nSUMMARY:UA 99 long ago\r\n"
+        "END:VEVENT\r\n"
+        "BEGIN:VEVENT\r\nDTSTART:20261201T150000Z\r\nDTEND:20261201T191500Z\r\nUID:a@google.com\r\n"
+        "DESCRIPTION:Confirmation ABC123. A very long description that Google folds onto a second\r\n line, as "
+        "every line longer than 75 octets is.\r\n"
+        "SUMMARY:UA 1234 SFO\r\n -ORD\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nSUMMARY:DL 1 alarm\r\nEND:VALARM\r\n"
+        "END:VEVENT\r\n"
+        "BEGIN:VEVENT\r\nDTSTART:20261201T210000Z\r\nDURATION:PT2H30M\r\nSUMMARY:DL123 ORD-ATL\r\nEND:VEVENT\r\n"
+        "BEGIN:VEVENT\r\nDTSTART:20261202T010000Z\r\nDTEND:20261202T030000Z\r\nSUMMARY:AA 7 \r\n"
+        "STATUS:CANCELLED\r\nEND:VEVENT\r\n"
+        "BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20261202\r\nSUMMARY:UA 55 day off\r\nEND:VEVENT\r\n"
+        "BEGIN:VEVENT\r\nDTSTART:20261201T160000Z\r\nSUMMARY:Dentist\r\nEND:VEVENT\r\n"
+        "BEGIN:VEVENT\r\nDTSTART:20261210T160000Z\r\nSUMMARY:UA 1 next week\r\nEND:VEVENT\r\n"
+        "END:VCALENDAR\r\n";
+    for (size_t piece : {(size_t) 1, (size_t) 7, (size_t) 4096}) {
+      Reader r(0, pacific);
+      const std::vector<Leg> legs = read(google, piece, &r);
+      CHECK(r.calendar() && r.events() == 7);
+      CHECK(legs.size() == 2);
+      if (legs.size() != 2) continue;
+      CHECK(legs[0].flight == "UA1234" && legs[0].known);
+      CHECK(legs[0].departs == days_from_civil(2026, 12, 1) * 86400 + 15 * 3600);
+      CHECK(legs[0].arrives == legs[0].departs + 4 * 3600 + 15 * 60);
+      CHECK(legs[1].flight == "DL123" && legs[1].arrives == legs[1].departs + 2 * 3600 + 30 * 60);
+    }
+    // In LF alone, and with no line end at the very end.
+    std::string bare;
+    for (char c : google)
+      if (c != '\r') bare += c;
+    bare.pop_back();
+    CHECK(read(bare, 13).size() == 2);
+  }
+  // iCloud's and Outlook's: local times in a zone the calendar describes, the zone after the event that names it,
+  // and one in winter time while another (in July) is in summer time.
+  {
+    const std::string chicago =
+        "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Apple Inc.//macOS 15//EN\n"
+        "BEGIN:VEVENT\nDTSTART;TZID=America/Chicago:20261201T143000\nDTEND;TZID=America/Chicago:20261201T171000\n"
+        "SUMMARY:AA 2410 ORD-DFW\nLOCATION:O'Hare\nEND:VEVENT\n"
+        "BEGIN:VTIMEZONE\nTZID:America/Chicago\n"
+        "BEGIN:DAYLIGHT\nTZOFFSETFROM:-0600\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU\nDTSTART:20070311T020000\n"
+        "TZNAME:CDT\nTZOFFSETTO:-0500\nEND:DAYLIGHT\n"
+        "BEGIN:STANDARD\nTZOFFSETFROM:-0500\nRRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\nDTSTART:20071104T020000\n"
+        "TZNAME:CST\nTZOFFSETTO:-0600\nEND:STANDARD\nEND:VTIMEZONE\n"
+        "BEGIN:VEVENT\nDTSTART;TZID=\"Central Europe\":20261201T190000\nSUMMARY:LH 431 [DLH431]\nEND:VEVENT\n"
+        "BEGIN:VTIMEZONE\nTZID:Central Europe\nBEGIN:STANDARD\nDTSTART:16010101T030000\nTZOFFSETFROM:+0200\n"
+        "TZOFFSETTO:+0100\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10\nEND:STANDARD\n"
+        "BEGIN:DAYLIGHT\nDTSTART:16010101T020000\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0200\n"
+        "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3\nEND:DAYLIGHT\nEND:VTIMEZONE\n"
+        "BEGIN:VEVENT\nDTSTART:20261201T180000\nSUMMARY:WN 1 floating\nEND:VEVENT\n"
+        "BEGIN:VEVENT\nDTSTART;TZID=Etc/UTC:20261201T200000\nSUMMARY:B6 9 in UTC\nEND:VEVENT\n"
+        "END:VCALENDAR\n";
+    const std::vector<Leg> legs = read(chicago, 64);
+    CHECK(legs.size() == 4);
+    if (legs.size() == 4) {
+      const int64_t day = days_from_civil(2026, 12, 1) * 86400;
+      // 19:00 in Central Europe in winter is 18:00 UTC; 14:30 in Chicago 20:30; 18:00 floating, in the Skyscope's
+      // own Pacific time, 02:00 UTC the next day.
+      CHECK(legs[0].flight == "DLH431" && legs[0].departs == day + 18 * 3600);
+      CHECK(legs[0].arrives == legs[0].departs + DEFAULT_LEG_S);
+      CHECK(legs[1].flight == "B69" && legs[1].departs == day + 20 * 3600);
+      CHECK(legs[2].flight == "AA2410" && legs[2].departs == day + 20 * 3600 + 30 * 60 &&
+            legs[2].arrives == day + 23 * 3600 + 10 * 60);
+      CHECK(legs[3].flight == "WN1" && legs[3].departs == day + 26 * 3600);
+    }
+    // Chicago's zone as that calendar describes it: an hour nearer UTC in summer.
+    Zone z;
+    Onset dst, std_time;
+    dst.start = days_from_civil(2007, 3, 11) * 86400 + 2 * 3600;
+    dst.from = -6 * 3600;
+    dst.to = -5 * 3600;
+    read_rule("FREQ=YEARLY;BYMONTH=3;BYDAY=2SU", dst);
+    std_time.start = days_from_civil(2007, 11, 4) * 86400 + 2 * 3600;
+    std_time.from = -5 * 3600;
+    std_time.to = -6 * 3600;
+    read_rule("FREQ=YEARLY;BYMONTH=11;BYDAY=1SU", std_time);
+    z.onsets = {dst, std_time};
+    CHECK(z.offset_at(days_from_civil(2026, 7, 4) * 86400) == -5 * 3600);
+    CHECK(z.offset_at(days_from_civil(2026, 12, 1) * 86400) == -6 * 3600);
+    CHECK(z.offset_at(days_from_civil(2026, 3, 8) * 86400 + 3 * 3600) == -5 * 3600);  // just past the change
+    CHECK(z.offset_at(days_from_civil(2026, 3, 8) * 86400 + 1 * 3600) == -6 * 3600);  // just before it
+    CHECK(z.offset_at(days_from_civil(2000, 7, 4) * 86400) == -6 * 3600);  // before the rules began: the first's own
+    // A rule that ended (UNTIL) no longer applies.
+    Onset old = dst;
+    read_rule("FREQ=YEARLY;BYMONTH=4;BYDAY=1SU;UNTIL=20060402T080000Z", old);
+    CHECK(old.yearly && old.month == 4 && old.last_year == 2006);
+  }
+  // Not a calendar at all (a sign-in page where the address was wrong).
+  {
+    Reader r(now, pacific);
+    const std::string html = "<!DOCTYPE html><html><body>Sign in</body></html>";
+    r.feed(html.data(), html.size());
+    CHECK(r.finish().empty() && !r.calendar());
+  }
+  // At most MOST_LEGS, the earliest.
+  {
+    std::string many = "BEGIN:VCALENDAR\n";
+    for (int i = 0; i < 40; ++i) {
+      char line[160];
+      std::snprintf(line, sizeof(line), "BEGIN:VEVENT\nDTSTART:20261201T%02d%02d00Z\nSUMMARY:UA %d\nEND:VEVENT\n",
+                    12 + i / 4, (i % 4) * 15, 100 + i);
+      many += line;
+    }
+    const std::vector<Leg> legs = read(many + "END:VCALENDAR\n", 512);
+    CHECK(legs.size() == MOST_LEGS && legs[0].flight == "UA100" && legs.back().flight == "UA115");
+  }
+  CHECK(fetch_url("webcal://p55-caldav.icloud.com/published/2/abc") == "https://p55-caldav.icloud.com/published/2/abc");
+  CHECK(fetch_url("https://calendar.google.com/x/basic.ics") == "https://calendar.google.com/x/basic.ics");
+
+  // Which leg is followed, and when: two legs of a day, 30 minutes' lead.
+  {
+    const int lead = 30 * 60;
+    Leg first{"UA1234", true, now + 3600, now + 4 * 3600}, second{"DL123", true, now + 5 * 3600, now + 7 * 3600},
+        unknown{"XY1", true, now + 4 * 3600, now + 5 * 3600};
+    unknown.known = false;
+    const std::vector<Leg> legs{first, unknown, second};
+    // Too soon, then begun at its lead time.
+    CHECK(next_step(legs, now, lead, "", "", 0, false).what == NOTHING);
+    Step s = next_step(legs, now + 3600 - lead, lead, "", "", 0, false);
+    CHECK(s.what == START && s.leg.flight == "UA1234");
+    const int64_t last = first.departs;
+    // Looked for, then found and flying: left alone, past its own arrival and the next leg's time too.
+    CHECK(next_step(legs, now + 3600, lead, "UA1234", "UA1234", last, false).what == NOTHING);
+    CHECK(next_step(legs, now + 5 * 3600, lead, "UA1234", "UA1234", last, true).what == NOTHING);
+    // Landed (following stopped by itself): the next leg, never the unknown one, nor the first again.
+    s = next_step(legs, now + 4 * 3600, lead, "", "UA1234", last, false);
+    CHECK(s.what == NOTHING);
+    s = next_step(legs, now + 5 * 3600 - lead, lead, "", "UA1234", last, false);
+    CHECK(s.what == START && s.leg.flight == "DL123");
+    // Never found: the next leg takes over when it is due...
+    s = next_step(legs, now + 5 * 3600 - lead, lead, "UA1234", "UA1234", last, false);
+    CHECK(s.what == START && s.leg.flight == "DL123");
+    // ... and with none due, it is given up two hours after it was to arrive.
+    const std::vector<Leg> one{first};
+    CHECK(next_step(one, first.arrives + GIVE_UP_AFTER_S - 1, lead, "UA1234", "UA1234", last, false).what == NOTHING);
+    CHECK(next_step(one, first.arrives + GIVE_UP_AFTER_S, lead, "UA1234", "UA1234", last, false).what == STOP);
+    // Taken out of the calendar while looked for: stopped. Found, it flies on.
+    CHECK(next_step({second}, now + 3600, lead, "UA1234", "UA1234", last, false).what == STOP);
+    CHECK(next_step({second}, now + 3600, lead, "UA1234", "UA1234", last, true).what == NOTHING);
+    // An aircraft the person follows is never taken over, and the leg waits until they stop.
+    CHECK(next_step(legs, now + 3600, lead, "N12345", "", 0, false).what == NOTHING);
+    CHECK(next_step(legs, now + 3600, lead, "N12345", "UA1234", 0, true).what == NOTHING);
+    s = next_step(legs, now + 3600 + 600, lead, "", "", 0, false);
+    CHECK(s.what == START && s.leg.flight == "UA1234");
+    // Too late to begin: given up already.
+    CHECK(next_step(one, first.arrives + GIVE_UP_AFTER_S, lead, "", "", 0, false).what == NOTHING);
+    // The next leg in words.
+    CHECK(next_leg(legs, now, 0) == &legs[0] && next_leg(legs, now, last) == &legs[2]);
+    CHECK(next_leg(legs, now, second.departs) == nullptr);
+  }
+  // A time in words on the Skyscope's clock: today, within the week, further.
+  {
+    const int64_t noon_pacific = days_from_civil(2026, 12, 1) * 86400 + 20 * 3600;  // 12:00 PST
+    CHECK(when(noon_pacific + 2 * 3600 + 5 * 60, noon_pacific, pacific) == "14:05");
+    CHECK(when(noon_pacific + 86400, noon_pacific, pacific) == "Wed 12:00");
+    CHECK(when(noon_pacific + 9 * 86400, noon_pacific, pacific) == "Dec 10 12:00");
+    // Late in the evening, UTC is already tomorrow; the Skyscope's clock is not.
+    CHECK(when(noon_pacific + 11 * 3600, noon_pacific, pacific) == "23:00");
+  }
+}
+
 static void test_follow() {
   using namespace follow;
   // Flight numbers turned into callsigns; anything else is none.
@@ -3823,8 +4125,8 @@ static void test_mock_answers() {
     std::printf("  (no MOCK_ANSWERS: the mock's answers are not read)\n");
     return;
   }
-  auto read = [&](const char *name) {
-    std::ifstream file(std::string(folder) + "/" + name + ".json");
+  auto read = [&](const char *name, const char *kind = ".json") {
+    std::ifstream file(std::string(folder) + "/" + name + kind);
     std::stringstream text;
     text << file.rdbuf();
     return text.str();
@@ -3898,6 +4200,17 @@ static void test_mock_answers() {
   const std::string route_answer = read("routeset");
   const follow::RouteAsk mock{"MOCK1", lat, lon};
   CHECK(follow::read_routeset(route_answer.c_str(), route_answer.size(), doc, mock, route, error) && route.known && route.from == "KTST" && route.to == "KFAR");
+  // A calendar of flights (calendar.h), read at the mock's time: an aircraft of the mock's due now, a flight later.
+  const std::string cal = read("calendar", ".ics");
+  calendar::Reader reader(1793347800, schedule::Zone{});
+  reader.feed(cal.data(), cal.size());
+  const std::vector<calendar::Leg> legs = reader.finish();
+  CHECK(reader.calendar() && reader.events() == 3 && legs.size() == 2);
+  if (legs.size() == 2) {
+    CHECK(legs[0].flight == "NORTH5" && legs[0].departs == 1793347800 + 600 && legs[1].flight == "UA1234");
+    const calendar::Step step = calendar::next_step(legs, 1793347800, 30 * 60, "", "", 0, false);
+    CHECK(step.what == calendar::START && step.leg.flight == "NORTH5");
+  }
 }
 
 int main(int argc, char **argv) {
@@ -3925,6 +4238,7 @@ int main(int argc, char **argv) {
   test_ticks();
   test_providers();
   test_follow();
+  test_calendar();
   test_climb_text();
   test_pick();
   test_menu();

@@ -195,6 +195,29 @@ test("the map card says what it is, shares out its space, and lists what the Sky
     'Sectional: 12,345 tiles, 480 MB\nOSM: 1 tile, 32 KB\nLog of the aircraft seen: 3 days, 96 KB');
 });
 
+test("the calendar's flights in words, and its address never shown", () => {
+  const { flights_words } = load('flights_words');
+  assert.equal(flights_words(undefined), '');
+  assert.equal(flights_words({ error: '', read_s: -1, legs: [] }), 'The calendar is still to be read.');
+  assert.equal(flights_words({ error: 'HTTP 404', read_s: -1, legs: [] }), 'The calendar could not be read: HTTP 404.');
+  assert.equal(flights_words({ error: '', read_s: 60, legs: [] }), 'No flights in it about now.');
+  assert.equal(flights_words({ error: '', read_s: 60, legs: [
+    { flight: 'UA1234', when: '14:05', known: true, begun: true },
+    { flight: 'XY12', when: '16:00', known: false, begun: false },
+    { flight: 'DL123', when: 'Wed 09:10', known: true, begun: false },
+    { flight: '2183', when: 'Wed 11:00', known: false, begun: false }] }),
+    'Flights about now: UA1234 14:05 (followed), XY12 16:00 (its callsign is not known: add it in brackets), ' +
+    'DL123 Wed 09:10, 2183 Wed 11:00 (its airline is not known: set yours above).');
+  // A failed reading keeps the flights read before.
+  assert.match(flights_words({ error: 'ESP_ERR_HTTP_CONNECT', read_s: 1900, legs: [
+    { flight: 'UA1234', when: '14:05', known: true }] }), /^The calendar could not be read: .*\. Flights about now: UA1234 14:05\.$/);
+  // The address is sent only when typed or cleared, and the field is emptied from the settings, never filled.
+  assert.match(script, /\$\('calendar_url'\)\.value='';/);
+  assert.match(script, /if\(\$\('calendar_clear'\)\.checked\)s\.calendar_url='';else if\(\$\('calendar_url'\)\.value\.trim\(\)\)/);
+  assert.doesNotMatch(script, /TXT=\[[^\]]*'calendar_url'/);
+  assert.match(script, /const NUM=\[[^\]]*'calendar_lead_min'/);
+});
+
 test("the page's parts are the menu's groups, in the menu's order", () => {
   // The menu's groups (menu_rows.h groups()), each with the settings under its heading.
   const rows = readFileSync(new URL('../components/skyscope/menu_rows.h', import.meta.url), 'utf8');

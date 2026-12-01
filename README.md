@@ -26,8 +26,10 @@ More pictures, each map and page with a word on it, on the P4 4C and the AMOLED 
   colored by altitude, with labels up to a controller's full data block.
 - **Aircraft card**: its type, altitude and speed, its photo from Planespotters.net, its route where adsb.lol knows
   one, and which way to look for it from your place (`NE, 25° up, 8.4 NM, passes 1.2 NM off in 3 min`).
-- **Follow an aircraft** anywhere in the world by its registration, callsign or flight number. The map moves with it, and
-  over an ocean the Skyscope shows where it is likely to be until it is heard again.
+- **Follow an aircraft** anywhere in the world by its registration, callsign or flight number. The
+  map moves with it, and over an ocean the Skyscope shows where it is likely to be until it is heard
+  again. **Flights from a calendar** (Google, iCloud or Outlook) are followed one after another,
+  each from a little before it leaves.
 - **Alerts** along the top of the glass when a watched aircraft comes into range, one squawks an emergency or (if asked)
   one passes close by, with a chime on the P4 board's speaker, and **the
   day's tally** on the glass and the web page: aircraft by the hour, the most common types, today's records, and a log
@@ -130,6 +132,9 @@ Everything the Skyscope shows comes from free public services. Please keep to th
 | [freeipapi.com](https://freeipapi.com/terms) | the place's **Locate**: the town of the Skyscope's internet address | free, no key, any use; at most 60 requests a minute; asked only when you press Locate |
 | [Aviation Weather Center](https://aviationweather.gov/data/api/) | METARs, TAFs, SIGMETs, G-AIRMETs, pilot reports | US government; at most 100 requests a minute, with a User-Agent |
 | [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu) | the GFS MOS, and the NEXRAD radar (optional) | Iowa State University; free, credited on the glass |
+
+A calendar of flights, where one is given, is your own: the Skyscope reads it every half hour at the
+address you give, and keeps nothing of it but its flights about now.
 
 An aircraft's route and photo are asked once, when its card is opened (or it is followed); the route is kept for 20
 minutes, the photo only while its card is open. The Skyscope asks for aircraft every 10 seconds by default. It keeps to

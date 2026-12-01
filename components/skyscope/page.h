@@ -101,6 +101,11 @@ header{display:flex;gap:14px;align-items:center}#emblem{width:64px;height:64px;f
 <div id="followed"><div class="row"><div><label for="follow_label">Its label</label><select id="follow_label" name="follow_label"><option value="auto">As the other aircraft</option><option value="none">None</option><option value="callsign">Callsign</option><option value="altitude">Callsign, altitude</option><option value="full">Callsign, type, altitude, speed</option><option value="scope">Scope: callsign, altitude, speed, wake</option></select></div>
 <div><label for="follow_track_min">Its track (minutes, 0 for the whole flight)</label><input id="follow_track_min" name="follow_track_min" type="number" min="0" max="1440"></div></div></div>
 <p class="hint">Its registration, callsign or flight number (the larger airlines' flight numbers are turned into their callsigns); empty to stop. The Skyscope finds it anywhere in the world, moves the map with it (a chart of the United States gives way to the streets map outside it) and asks for the aircraft around it; your place stays as it is. Out of reach of the volunteers' receivers, over an ocean, it is shown faint where it is likely to be until it is heard again. Following stops by itself once it has landed. <span id="following"></span></p>
+<label for="calendar_url">Flights from a calendar: its iCal address</label><input id="calendar_url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="None">
+<div class="row"><div><label for="calendar_airline">Your airline (for flights written by number alone)</label><input id="calendar_airline" name="calendar_airline" autocomplete="off" spellcheck="false" maxlength="3" placeholder="AA or AAL"></div>
+<div><label for="calendar_lead_min">Followed from (minutes before each leaves)</label><input id="calendar_lead_min" name="calendar_lead_min" type="number" min="0" max="240"></div></div>
+<label class="check"><input type="checkbox" id="calendar_clear"> No calendar</label>
+<p class="hint">Put each flight in a calendar with its flight number in the title (<code>UA 1234 SFO-ORD</code>), and the Skyscope follows it from a little before it leaves, then the next once it has landed. A flight that flies under another callsign than its number (a regional airline's, or an airline the Skyscope does not know) is written with its callsign or registration in brackets: <code>UA 5123 [SKW5123]</code>. A crew calendar that writes your own flights by number alone (<code>Flight: 2183 PHX-BOI</code>) needs your airline: its two-character code (<code>AA</code>), or the three letters its callsigns start with (<code>AAL</code>, or a regional's, <code>ENY</code>). An aircraft followed by hand is never taken over. The calendar is read every half hour. Its address: in Google Calendar, the calendar's settings, <i>Secret address in iCal format</i>; in iCloud Calendar, share the calendar as a public calendar and copy its link (webcal://...); in Outlook, publish the calendar and copy its ICS link. Anyone with the address can read the calendar, so a calendar of its own for the flights is best, and the Skyscope never shows the address again: leave it empty to keep the one there is. <span id="flights"></span></p>
 </section>
 <section><h2>Source</h2>
 <div class="row"><div><label for="feed">Preferred source</label><select id="feed" name="feed"><option value="adsb_fi">adsb.fi</option><option value="adsb_lol">adsb.lol</option><option value="receiver">A receiver on your network</option><option value="radio" hidden>This Skyscope's radio (USB stick)</option></select></div>
@@ -199,11 +204,12 @@ header{display:flex;gap:14px;align-items:center}#emblem{width:64px;height:64px;f
 </form></main>
 <script>
 const $=id=>document.getElementById(id),f=$('f');
-const NUM=['lat','lon','range_nm','follow_track_min','map_brightness','tile_scale','refresh_s','alt_min','alt_max','most','track_s','brightness','rotation','sleep_min','sleep_refresh_s','overhead_nm','overhead_ft','volume','radio_gain'];
+const NUM=['lat','lon','range_nm','follow_track_min','calendar_lead_min','map_brightness','tile_scale','refresh_s','alt_min','alt_max','most','track_s','brightness','rotation','sleep_min','sleep_refresh_s','overhead_nm','overhead_ft','volume','radio_gain'];
 const BOOL=['rings','airspace','scope','sweep','by_altitude','glide','ground','photos','fallback','place_names','bedtime','bed_wake','sleep_poll','alert_wake','alert_awake','radar_overlay','radar_loop','overhead','sound_watched','sound_emergency','sound_overhead','clicks','quiet_bedtime','distress_always'];
-const TXT=['map','custom_url','theme','tint','feed','marker','label','place','bed_off','bed_on','timezone','receiver_url','weather_station','follow','follow_label'];
+const TXT=['map','custom_url','theme','tint','feed','marker','label','place','bed_off','bed_on','timezone','receiver_url','weather_station','follow','follow_label','calendar_airline'];
 function say(t,bad){$('msg').textContent=t;$('msg').className=bad?'bad':''}
 function show(s){$('password').value='';$('password_clear').checked=false;$('password').placeholder=s.password_set?'A password is set':'None';
+ $('calendar_url').value='';$('calendar_clear').checked=false;$('calendar_url').placeholder=s.calendar_set?'A calendar is set':'None';
  NUM.forEach(k=>$(k).value=s[k]);BOOL.forEach(k=>$(k).checked=!!s[k]);TXT.forEach(k=>$(k).value=s[k]);tint(s.tint);
  $('metric').value=String(!!s.metric);$('watch').value=(s.watch||[]).map(w=>w.id+' '+w.color).join('\n');
  $('q').value=s.place||'';
@@ -257,6 +263,7 @@ f.onsubmit=async e=>{e.preventDefault();const s={};NUM.forEach(k=>{if($(k).value
  BOOL.forEach(k=>s[k]=$(k).checked);TXT.forEach(k=>s[k]=$(k).value);s.metric=$('metric').value==='true';
  s.watch=$('watch').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const p=l.split(/\s+/);return{id:p[0],color:(p[1]||'red').toLowerCase()}});
  if($('password_clear').checked)s.password='';else if($('password').value)s.password=$('password').value;
+ if($('calendar_clear').checked)s.calendar_url='';else if($('calendar_url').value.trim())s.calendar_url=$('calendar_url').value.trim();
  say('Saving...');const r=await fetch('api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(s)});
  const j=await r.json();if(r.ok){show(j);say('Saved')}else say('Please check: '+j.error,true)};
 $('reboot').onclick=async()=>{await fetch('api/reboot',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});say('Restarting...')};
@@ -333,12 +340,18 @@ function name_rotations(native){if(named||!native)return;named=true;const [w,h]=
 function radio_words(r){let t='Radio: '+r.state;if(!r.streaming)return t;
  return t+', '+r.messages_per_s.toFixed(1)+' messages a second, '+r.placed+' of '+r.planes+' aircraft placed'
  +(r.gain_db<0?', automatic gain':', gain '+r.gain_db.toFixed(1)+' dB')+(r.dropped_kb?', '+r.dropped_kb+' KB of samples dropped':'')}
+// The calendar's flights, from /api/status (calendar.h): why it could not be read, and each flight about now.
+function flights_words(c){if(!c)return'';let t=c.error?'The calendar could not be read: '+c.error+'.':'';
+ if(c.read_s<0)return t||'The calendar is still to be read.';
+ const legs=(c.legs||[]).map(l=>l.flight+' '+l.when+(!l.known?(/^\d+[A-Z]?$/.test(l.flight)?' (its airline is not known: set yours above)':' (its callsign is not known: add it in brackets)'):l.begun?' (followed)':''));
+ return t+(t?' ':'')+(legs.length?'Flights about now: '+legs.join(', ')+'.':'No flights in it about now.')}
 // The same countdown as the Skyscope's (feed.h countdown): hours and minutes from an hour and a half, else m:ss.
 function wait(t){return t>=5400?Math.floor(t/3600)+' h '+String(Math.floor(t%3600/60)).padStart(2,'0')+' min'
  :Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
 async function status(){try{const s=await(await fetch('api/status')).json();name_rotations(s.glass_native);
  // The aircraft followed: how it is going, and its hex once found.
  $('following').textContent=s.follow?'Now: '+s.follow.status+(s.follow.hex?' ('+s.follow.hex+')':'')+'.':'';
+ $('flights').textContent=flights_words(s.calendar);
  $('every').textContent=s.feed_every_s?'Now asked every '+s.feed_every_s+' s.':'';
  const NAMES={adsb_fi:'adsb.fi',adsb_lol:'adsb.lol',receiver:'receiver',radio:'radio'};
  let t=s.name+' · '+s.aircraft+' aircraft'+(s.feed_source?' from '+(s.feed_simulated?'a simulation':NAMES[s.feed_source]):'');
