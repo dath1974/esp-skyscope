@@ -1,5 +1,5 @@
 #pragma once
-// From the feed's planes to what the glass shows: which planes a frame shows, where on it, how they move between
+// From the feed's aircraft to what the glass shows: which aircraft a frame shows, where on it, how they move between
 // reports, their labels and their tracks. Nothing here draws or fetches, so the tests run on a PC.
 #include <algorithm>
 #include <cmath>
@@ -25,11 +25,11 @@ namespace sky::overlay {
 // Altitude bands a marker is colored by (tar1090's rainbow): on the ground, below 5,000 ft, below 15,000, below
 // 30,000, and above.
 inline constexpr int BANDS[] = {5000, 15000, 30000};
-// A plane climbing or descending at least this many feet a minute is said to: its label's arrow, its card's words.
+// An aircraft climbing or descending at least this many feet a minute is said to: its label's arrow, its card's words.
 constexpr int CLIMB_FPM = 200;
-// A plane is still shown this far beyond the frame, so one that flies in is there at once.
+// An aircraft is still shown this far beyond the frame, so one that flies in is there at once.
 constexpr int MARGIN = 24;
-// A plane the feed stopped listing is forgotten after this long, and with it its track.
+// An aircraft the feed stopped listing is forgotten after this long, and with it its track.
 constexpr uint32_t FORGET_MS = 120000;
 constexpr size_t TRACK_POINTS = 10;
 constexpr int MOST_TRACK_S = 300;
@@ -42,8 +42,8 @@ inline int band(const feed::Flight &f) {
   return b;
 }
 
-// Where each plane has been, with the moment, so a track is the last N seconds of it. Each plane's places are kept in
-// PSRAM: five minutes of them (the longest track) are a kilobyte or two a plane, which a busy sky made too much of the
+// Where each aircraft has been, with the moment, so a track is the last N seconds of it. Each aircraft's places are kept in
+// PSRAM: five minutes of them (the longest track) are a kilobyte or two an aircraft, which a busy sky made too much of the
 // internal RAM.
 class Tracks {
  public:
@@ -77,7 +77,7 @@ class Tracks {
   std::map<std::string, std::vector<Place, InPsram<Place>>> seen_;
 };
 
-// The color of a plane someone watches (1 to plan::WATCH_COLORS), by its registration, callsign or address; 0 for none.
+// The color of an aircraft someone watches (1 to plan::WATCH_COLORS), by its registration, callsign or address; 0 for none.
 inline int watch_color(const feed::Flight &f, const std::vector<Watch> &watch) {
   if (watch.empty()) return 0;
   const std::string keys[] = {upper_id(f.registration.c_str()), upper_id(f.callsign.c_str()), upper_id(f.hex.c_str())};
@@ -87,9 +87,9 @@ inline int watch_color(const feed::Flight &f, const std::vector<Watch> &watch) {
   return 0;
 }
 
-// The planes the frame shows: within the altitudes, on the ground only when asked, inside the frame (on round glass,
-// inside its circle, so a plane in a corner nobody sees takes no place from one they do), the closest to its middle
-// first, at most `most`; then every watched plane inside the frame, whatever the rest says.
+// The aircraft the frame shows: within the altitudes, on the ground only when asked, inside the frame (on round glass,
+// inside its circle, so an aircraft in a corner nobody sees takes no place from one they do), the closest to its middle
+// first, at most `most`; then every watched aircraft inside the frame, whatever the rest says.
 inline std::vector<const feed::Flight *> shown(const std::vector<feed::Flight> &flights, const Settings &s,
                                                const geo::View &view) {
   std::vector<std::pair<double, const feed::Flight *>> near;
@@ -103,11 +103,11 @@ inline std::vector<const feed::Flight *> shown(const std::vector<feed::Flight> &
       continue;
     }
     if (f.on_ground && !s.ground) continue;
-    // A limit at its end is none: a plane below sea level (a low airport, a high pressure) shows with no floor set.
+    // A limit at its end is none: an aircraft below sea level (a low airport, a high pressure) shows with no floor set.
     if (!f.on_ground && f.has_altitude && ((s.alt_min > 0 && f.altitude < s.alt_min) ||
                                            (s.alt_max < ALTITUDE_CEILING && f.altitude > s.alt_max)))
       continue;
-    // A plane without an altitude is shown only when every altitude is.
+    // An aircraft without an altitude is shown only when every altitude is.
     if (!f.on_ground && !f.has_altitude && (s.alt_min > 0 || s.alt_max < ALTITUDE_CEILING)) continue;
     if (!inside(p)) continue;
     near.push_back({std::hypot(p.x - view.width / 2.0, p.y - view.height / 2.0), &f});
@@ -119,8 +119,8 @@ inline std::vector<const feed::Flight *> shown(const std::vector<feed::Flight> &
   return out;
 }
 
-// A report cut to what the glass can show, as it comes: the planes `shown` would show, and `extra` more of the nearest
-// (a plane coming into the most shown has its track already), with every watched one. A wide range over a busy sky
+// A report cut to what the glass can show, as it comes: the aircraft `shown` would show, and `extra` more of the nearest
+// (an aircraft coming into the most shown has its track already), with every watched one. A wide range over a busy sky
 // brings hundreds; kept whole, they and their tracks held so much of the internal RAM that no request could be made
 // any more, and the report that would have let them go never came.
 inline void keep_showable(std::vector<feed::Flight> &flights, const Settings &s, const geo::View &view, int extra) {
@@ -148,17 +148,17 @@ inline std::string altitude_text(const feed::Flight &f, bool metric) {
   else std::snprintf(out, sizeof(out), "%ld ft", std::lround(f.altitude / 100.0) * 100);
   return out;
 }
-// A distance for a plane's card: tenths below 10 ("8.4 NM", "3.1 km"), whole ones above.
+// A distance for an aircraft card: tenths below 10 ("8.4 NM", "3.1 km"), whole ones above.
 inline std::string distance_text(double meters, bool metric) {
   const double v = metric ? meters / 1000.0 : meters / geo::NM;
   char out[24];
   std::snprintf(out, sizeof(out), v < 9.95 ? "%.1f %s" : "%.0f %s", v, metric ? "km" : "NM");
   return out;
 }
-// A pass counts as overhead within this much of the spot, and a nearing plane is told of when it passes within
+// A pass counts as overhead within this much of the spot, and a nearing aircraft is told of when it passes within
 // SIGHT_PASS_NM in the next SIGHT_PASS_S.
 constexpr double SIGHT_OVERHEAD_NM = 0.5, SIGHT_PASS_NM = 5, SIGHT_PASS_S = 30 * 60;
-// Which way to look for a plane from the place, for its card: "NE, 25° up, 8.4 NM", "overhead", or "NE, below the
+// Which way to look for an aircraft from the place, for its card: "NE, 25° up, 8.4 NM", "overhead", or "NE, below the
 // horizon, 160 NM"; then, for one that passes near in the next half hour, "passes 1.2 NM off in 3 min" (or "overhead
 // in 3 min").
 inline std::string sight_text(const geo::Sight &s, bool metric) {
@@ -185,7 +185,7 @@ inline std::string sight_text(const geo::Sight &s, bool metric) {
   }
   return out;
 }
-// Where to look for a plane from the place (geo.h sight).
+// Where to look for an aircraft from the place (geo.h sight).
 inline geo::Sight sight_of(const feed::Flight &f, double lat, double lon) {
   const double height = f.on_ground || !f.has_altitude ? 0 : f.altitude * 0.3048;
   const bool moving = f.has_speed && f.has_heading && !f.on_ground;
@@ -212,7 +212,7 @@ inline int climb_way(const feed::Flight &f) {
   if (f.on_ground || !f.has_climb || std::abs(f.climb) < CLIMB_FPM) return 0;
   return f.climb > 0 ? 1 : -1;
 }
-// How fast, roughly, after its card's arrow: "1,800 ft/min" (to the nearest 100) or on a metric screen "9 m/s"; ""
+// How fast, roughly, after its card's arrow: "1,800 ft/min" (to the nearest 100) or on a Skyscope set to metric "9 m/s"; ""
 // where climb_way is 0.
 inline std::string climb_rate(const feed::Flight &f, bool metric) {
   if (!climb_way(f)) return "";
@@ -233,14 +233,14 @@ inline std::string speed_text(const feed::Flight &f, bool metric) {
   else std::snprintf(out, sizeof(out), "%ld kt", std::lround(f.speed));
   return out;
 }
-// The speed in a scope's data block: tens of knots ("43" for 430 kt), or tens of km/h on a metric screen.
+// The speed in a scope's data block: tens of knots ("43" for 430 kt), or tens of km/h on a Skyscope set to metric.
 inline std::string block_speed(const feed::Flight &f, bool metric) {
   if (!f.has_speed) return "";
   char out[24];
   std::snprintf(out, sizeof(out), "%02ld", std::lround((metric ? f.speed * 1.852 : f.speed) / 10));
   return out;
 }
-// A plane's wake category as a controller's scope shows it, the FAA's Consolidated Wake Turbulence category: A
+// An aircraft's wake category as a controller's scope shows it, the FAA's Consolidated Wake Turbulence category: A
 // super, B upper heavy, C lower heavy, D non-pairwise heavy, E 757, F upper large, G lower large, H upper small, I
 // lower small. From its type (wake.h); a type the FAA's list does not have is told only where its transponder's class
 // leaves no doubt, a light aircraft (A1, under 15,500 lb) or a 757 (A4); "" otherwise.
@@ -270,7 +270,7 @@ inline std::string label_of(const feed::Flight &f, LabelKind kind, bool metric) 
   if (!altitude.empty()) altitude += climb_arrow(f);
   if (kind == LABEL_ALTITUDE) return altitude.empty() ? name : name + "\n" + altitude;
   if (kind == LABEL_SCOPE) {
-    // Like a controller's data block: "N1234" over "350 43 H", whatever the plane does not send left out.
+    // Like a controller's data block: "N1234" over "350 43 H", whatever the aircraft does not send left out.
     std::string second;
     for (const std::string &field : {altitude, block_speed(f, metric), wake_of(f)})
       if (!field.empty()) second += (second.empty() ? "" : " ") + field;
@@ -283,7 +283,7 @@ inline std::string label_of(const feed::Flight &f, LabelKind kind, bool metric) 
   return second.empty() ? first : first + "\n" + second;
 }
 
-// Where a plane goes in a minute on the frame, in pixels: its heading and ground speed at the view's zoom.
+// Where an aircraft goes in a minute on the frame, in pixels: its heading and ground speed at the view's zoom.
 inline std::pair<int, int> velocity(const feed::Flight &f, const geo::View &view) {
   if (f.on_ground || !f.has_speed || !f.has_heading) return {0, 0};
   const double per_minute = f.speed * geo::NM / 60 / geo::meters_per_pixel(f.lat, view.zoom);  // knots: NM an hour
@@ -299,7 +299,7 @@ template<typename T> std::vector<T> thin(const std::vector<T> &points, size_t mo
   return out;
 }
 
-// The overlay of the frame: every plane shown, watched ones last so they lie on top.
+// The overlay of the frame: every aircraft shown, watched ones last so they lie on top.
 inline plan::Overlay build(const std::vector<feed::Flight> &flights, const Settings &s, const geo::View &view,
                            const Tracks &tracks, uint32_t now, float px_per_mm, bool radar) {
   plan::Overlay o;
@@ -310,7 +310,7 @@ inline plan::Overlay build(const std::vector<feed::Flight> &flights, const Setti
   o.glide = s.glide;
   o.at = now;
   const LabelKind kind = label_kind(s, view, px_per_mm);
-  // The plane followed (follow.h) has a label of its own: `auto` is as the others' would be.
+  // The aircraft followed (follow.h) has a label of its own: `auto` is as the others' would be.
   const LabelKind followed_kind = s.follow_label == LABEL_AUTO ? kind : s.follow_label;
   for (const feed::Flight *f : shown(flights, s, view)) {
     plan::Plane p;
@@ -319,7 +319,7 @@ inline plan::Overlay build(const std::vector<feed::Flight> &flights, const Setti
     p.y = (int) std::lround(at.y);
     p.heading = f->has_heading ? (int) std::lround(f->heading) % 360 : plan::NO_HEADING;
     p.band = band(*f);
-    // A scope's planes carry their motion whether they glide or not: its vector is where a plane is a minute on.
+    // A scope's aircraft carry their motion whether they glide or not: its vector is where an aircraft is a minute on.
     if (s.glide || radar) std::tie(p.vx, p.vy) = velocity(*f, view);
     p.watch = watch_color(*f, s.watch);
     const LabelKind own = !s.follow_hex.empty() && f->hex == s.follow_hex ? followed_kind : kind;

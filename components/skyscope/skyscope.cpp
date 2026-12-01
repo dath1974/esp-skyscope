@@ -44,7 +44,7 @@ struct OldStored {
   char json[1800];
 };
 constexpr uint32_t SAVE_DELAY_MS = 4000;
-// The farthest a plane's card says which way to look for it: past this it is a speck at best.
+// The farthest an aircraft card says which way to look for it: past this it is a speck at best.
 constexpr double SIGHT_MOST_NM = 60;
 // An alert stays on the glass this long, unless tapped; the day's tally is stored at most this often.
 constexpr uint32_t ALERT_MS = 20000, STATS_SAVE_MS = 30 * 60 * 1000;
@@ -54,11 +54,11 @@ struct StoredStats {
   uint8_t bytes[30000];
 };
 constexpr uint32_t STATS_PREF_HASH = 0x5D57A751;
-// A tap on the map shows the screen's address and range in the status line for this long.
+// A tap on the map shows the Skyscope's address and range in the status line for this long.
 constexpr uint32_t ADDRESS_MS = 6000;
-// A finger picks the plane nearest it within this many reference pixels.
+// A finger picks the aircraft nearest it within this many reference pixels.
 constexpr int PICK_REACH = 36;
-// After the touch that woke the screen, taps do nothing for this long: the finger that woke it is not a tap on a plane.
+// After the touch that woke the screen, taps do nothing for this long: the finger that woke it is not a tap on an aircraft.
 constexpr uint32_t WAKE_DEAF_MS = 800;
 // The brightness strip: its width, the lowest brightness a drag gives (0 is the screen off), how far up the glass a
 // drag goes from darkest to brightest (a share of its height), how far a finger moves before it is a drag, and how
@@ -75,9 +75,9 @@ constexpr uint32_t FRAME_EVERY_MS = 600;
 // After two fingers chose another view (preview.cpp), its old frame stays stretched to it this long at most, until the
 // new one is whole.
 constexpr uint32_t WHOLE_FRAME_MS = 8000;
-// Planes that glide move this often, each in a small part of the glass.
+// Aircraft that glide move this often, each in a small part of the glass.
 constexpr uint32_t GLIDE_FRAME_MS = 200;
-// The most places of the followed plane's track drawn (follow.h Trail), spread along it.
+// The most places of the followed aircraft's track drawn (follow.h Trail), spread along it.
 constexpr size_t TRAIL_POINTS = 160;
 
 // Frame timing: when LVGL starts a frame and when the last of it has gone to the panel (its wait for the panel's
@@ -122,7 +122,7 @@ void frame_ready(lv_event_t *) {
     const uint8_t now_phase = ui::worker_phase, phase = std::max(frame_phase, now_phase);
     ++ui::slow_frames[phase < ui::PHASES ? phase : 0];
     if (frame_after_report) ++ui::slow_with_report;
-    ESP_LOGI(TAG, "Slow frame: %.0f ms, %u px in %u flushes, worker %s%s; planes drawn %u times: tracks %.1f, "
+    ESP_LOGI(TAG, "Slow frame: %.0f ms, %u px in %u flushes, worker %s%s; aircraft drawn %u times: tracks %.1f, "
              "markers %.1f, layout %.1f, labels %.1f ms", ms,
              (unsigned) (window_pixels - frame_pixels_from), (unsigned) frame_flushes, ui::PHASE_NAMES[phase],
              frame_after_report ? ", after a report" : "", (unsigned) ui::draw_calls, ui::part_us[ui::TRACKS] / 1000.0f,
@@ -214,7 +214,7 @@ void Skyscope::load_settings_() {
     std::string error;
     if (!apply(one.as<JsonObjectConst>(), settings_, error)) ESP_LOGW(TAG, "Stored setting %s skipped", error.c_str());
   }
-  // Settings stored before there was a tour are those of a screen long in use: it is not shown one unasked.
+  // Settings stored before there was a tour are those of a Skyscope long in use: it is not shown one unasked.
   if (!doc["tour"].is<bool>()) settings_.tour = false;
 }
 
@@ -243,7 +243,7 @@ void Skyscope::save_settings_() {
 }
 
 void Skyscope::use_settings_(const Settings &s) {
-  // Another way up takes new buffers and a new layout of everything on the glass: saved, and the screen starts again
+  // Another way up takes new buffers and a new layout of everything on the glass: saved, and the Skyscope starts again
   // that way up.
   if (s.rotation != settings_.rotation && ui_built_) {
     settings_ = s;
@@ -260,6 +260,10 @@ void Skyscope::use_settings_(const Settings &s) {
                              s.scope != settings_.scope ||
                              s.place_names != settings_.place_names;
   if (s.lat != settings_.lat || s.lon != settings_.lon) tracks_.clear();
+#ifdef USE_SKYSCOPE_RADIO
+  // A new gain: the tuner turned at once, as it streams.
+  if (radio_ && s.radio_gain != settings_.radio_gain) radio_->set_gain(s.radio_gain);
+#endif
   const bool new_zone = s.timezone != settings_.timezone;
   const bool new_bedtime =
       s.bedtime != settings_.bedtime || s.bed_off != settings_.bed_off || s.bed_on != settings_.bed_on;
@@ -277,7 +281,7 @@ void Skyscope::use_settings_(const Settings &s) {
     if (frame_changed) replan_locked_();
   }
   restyle_();
-  // The planes again, in the new style.
+  // The aircraft again, in the new style.
   seen_flights_rev_ = AGAIN;
   save_pending_ = true;
   save_at_ = millis() + SAVE_DELAY_MS;
@@ -357,8 +361,8 @@ void Skyscope::go_offline_(bool radio_only) {
   if (offline_) offline_settings_ = offline::shown(settings_, offline_card_);
   reshow_();
   ESP_LOGI(TAG, "%s", !offline_       ? "On the network again"
-                      : offline_card_ ? "No network: the map from its card, with the radio's planes"
-                                      : "No network: the radar, with the radio's planes");
+                      : offline_card_ ? "No network: the map from its card, with the radio's aircraft"
+                                      : "No network: the radar, with the radio's aircraft");
   {
     // The worker told in the same turn of the lock as the new frame, so it never asks the network for the old one.
     std::lock_guard<std::mutex> guard(lock_);
@@ -388,17 +392,18 @@ void Skyscope::replan_locked_() {
   plan_rev_ = ++shared_.plan_rev;
 }
 
-// Everything the screen keeps in its flash erased (the settings, the Wi-Fi networks, the day's tally, the airspace
-// kept for a restart, Home Assistant's key: all of ESPHome's preferences), then a restart as a new screen. The screen
+// Everything the Skyscope keeps in its flash erased (the settings, the Wi-Fi networks, the day's tally, the airspace
+// kept for a restart, Home Assistant's key: all of ESPHome's preferences), then a restart as a new Skyscope. The Skyscope
 // says so first and the worker rests, which also stops a download to the map card, so nothing is fetched or written
 // meanwhile; the card itself is left as it is.
 void Skyscope::factory_reset_() {
   if (resetting_) return;
   resetting_ = true;
-  ESP_LOGW(TAG, "Factory reset: everything the screen keeps is erased, and it restarts");
+  ESP_LOGW(TAG, "Factory reset: everything the Skyscope keeps is erased, and it restarts");
   if (menu_) close_menu_();
   close_weather_();
   close_today_();
+  close_radio_page_();
   close_tour_();
   end_preview_(false);
   finish_swipe_();
@@ -597,7 +602,7 @@ void Skyscope::loop() {
     if (!ui_built_) return;
   }
   const bool online = wifi::global_wifi_component != nullptr && wifi::global_wifi_component->is_connected();
-  // A screen with a radio, off a network for a while: the radar from the radio alone (offline.h).
+  // A Skyscope with a radio, off a network for a while: the radar from the radio alone (offline.h).
   const bool radio_only = offline_tracker_.update(radio_fitted, online, now);
   bool card_mounted;
   {
@@ -637,6 +642,8 @@ void Skyscope::loop() {
     view::tick(view_, lv_tick_get());
   }
   update_coprocessor_();
+  // The radio's spectrum: a new line four times a second, not only with the status.
+  if (radio_page_ && radio_tab_ == 1) refresh_radio_spectrum_();
   if (now - last_status_ >= 500) {
     last_status_ = now;
     update_status_(now);
@@ -648,6 +655,7 @@ void Skyscope::loop() {
     refresh_picker_();  // a search answered, a scan given up
     refresh_weather_();
     refresh_today_();
+    refresh_radio_page_();
     take_alerts_(now);
     if (now - stats_saved_at_ >= STATS_SAVE_MS) save_stats_();
   }
@@ -716,12 +724,12 @@ void Skyscope::build_ui_() {
     self->open_menu_();
   }, LV_EVENT_LONG_PRESSED, this);
 
-  // The credits, along the bottom of the map: made before the planes so the planes and their labels draw over them.
+  // The credits, along the bottom of the map: made before the aircraft so the aircraft and their labels draw over them.
   credit_ = label(screen, ui::fonts.small, colors::MUTED);
   ui::hug_edge(credit_, LV_ALIGN_BOTTOM_LEFT, ui::px(6), -ui::px(4));
   lv_obj_set_style_text_opa(credit_, LV_OPA_80, 0);
 
-  // The planes lie in this, over the map and under everything else.
+  // The aircraft lie in this, over the map and under everything else.
   planes_ = lv_obj_create(screen);
   lv_obj_remove_style_all(planes_);
   lv_obj_set_size(planes_, width_, height_);
@@ -739,7 +747,7 @@ void Skyscope::build_ui_() {
     lv_obj_add_event_cb(dimmer_, [](lv_event_t *e) {
       static_cast<Skyscope *>(lv_event_get_user_data(e))->on_dimmer_(e);
     }, code, this);
-  // The volume strip down the left edge, on a screen with a speaker (sound.cpp): the same, for the volume.
+  // The volume strip down the left edge, on a Skyscope with a speaker (sound.cpp): the same, for the volume.
 #ifdef USE_SKYSCOPE_SPEAKER
   if (speaker_) {
     volume_strip_ = lv_obj_create(screen);
@@ -784,7 +792,7 @@ void Skyscope::build_ui_() {
   lv_label_set_long_mode(status_, LV_LABEL_LONG_WRAP);
   lv_obj_remove_flag(status_, LV_OBJ_FLAG_CLICKABLE);
 
-  // The card of the plane picked.
+  // The card of the aircraft picked.
   card_ = panel(screen);
   lv_obj_set_width(card_, std::min(glass::page_width(ui::shape, ui::px(8)), ui::mm(60)));
   lv_obj_set_height(card_, LV_SIZE_CONTENT);
@@ -853,7 +861,7 @@ void Skyscope::build_ui_() {
   lv_obj_set_width(card_photo_credit_, lv_pct(100));
   lv_obj_add_flag(card_photo_, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(card_photo_credit_, LV_OBJ_FLAG_HIDDEN);
-  // Follow the plane wherever it flies (follow.h), or stop following it.
+  // Follow the aircraft wherever it flies (follow.h), or stop following it.
   menu_settings_ = settings_;  // the key's colors (menu.cpp button_); restyle_ keeps them after
   card_follow_ = button_(card_, "Follow", LV_SIZE_CONTENT, ui::mm(7), -1, true);
   lv_obj_add_event_cb(card_follow_, [](lv_event_t *e) {
@@ -863,14 +871,14 @@ void Skyscope::build_ui_() {
   lv_obj_add_flag(card_, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(card_, LV_OBJ_FLAG_CLICKABLE);
 
-  // While a plane is followed, down the left edge: the whole route in view, the range the screen had before, and back
-  // to the plane at its own range.
+  // While an aircraft is followed, down the left edge: the whole route in view, the range the Skyscope had before, and back
+  // to the aircraft at its own range.
   follow_keys_ = widgets::plain(screen);
   lv_obj_set_size(follow_keys_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(follow_keys_, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(follow_keys_, ui::mm(1.5f), 0);  // with the keys' wider touch, a gap between them
   lv_obj_remove_flag(follow_keys_, LV_OBJ_FLAG_CLICKABLE);
-  // Small round keys, each just around a symbol drawn in it (the route, and a sight on the plane), both symbols inside
+  // Small round keys, each just around a symbol drawn in it (the route, and a sight on the aircraft), both symbols inside
   // the same circle; a finger's touch is taken a little beyond the key (round_key_).
   const int side = ui::mm(3.45f), across = side * 13 / 10;
   route_key_ = round_key_(follow_keys_, across);
@@ -913,7 +921,7 @@ void Skyscope::build_ui_() {
     self->update_card_();
   }, LV_EVENT_CLICKED, this);
 
-  // An alert along the top, under the status line: a tap picks its plane and shows its card.
+  // An alert along the top, under the status line: a tap picks its aircraft and shows its card.
   alert_ = panel(screen);
   lv_obj_set_width(alert_, std::min(glass::page_width(ui::shape, ui::px(8)), ui::mm(60)));
   lv_obj_set_height(alert_, LV_SIZE_CONTENT);
@@ -991,10 +999,11 @@ void Skyscope::build_ui_() {
   replan_();
   start_splash_();
 #ifdef USE_SKYSCOPE_RADIO
-  // The radio's tasks, on the worker's core above it, before the worker asks it for planes; the stick is opened
+  // The radio's tasks, on the worker's core above it, before the worker asks it for aircraft; the stick is opened
   // whenever one is plugged in.
   radio_fitted = true;
   radio_ = std::make_unique<Radio>();
+  radio_config_.gain_tenths = settings_.radio_gain;
   radio_->start(radio_config_);
 #endif
   // Its stack in internal RAM: a TLS handshake needs some 8 KB of it. Core 0, beside Wi-Fi, away from LVGL.
@@ -1070,6 +1079,8 @@ void Skyscope::sleep_or_wake_(uint32_t now) {
     return;
   }
   if (held || woken_by_alert_) return;
+  // The radio's page is watched, not touched, while a stick or its antenna is moved: the screen stays on for it.
+  if (radio_page_) return;
   if (settings_.sleep_min <= 0) return;
   if (idle < (uint32_t) settings_.sleep_min * 60000) return;
   go_to_sleep_("after " + std::to_string(settings_.sleep_min) + " min without a touch");
@@ -1095,7 +1106,7 @@ bool Skyscope::held_awake_(uint32_t now) {
   return shared_.alerting && now - shared_.alerting_at <= asleep::present_ms(settings_, shared_.feed_every_ms);
 }
 
-// Bedtime, once a minute by the clock: dark at bed_off, on again at bed_on where the person asked for it. A screen that
+// Bedtime, once a minute by the clock: dark at bed_off, on again at bed_on where the person asked for it. A Skyscope that
 // starts (or learns the time) between the two goes dark at once. True when it just went dark.
 bool Skyscope::bedtime_(uint32_t now) {
 #ifdef USE_TIME
@@ -1108,10 +1119,10 @@ bool Skyscope::bedtime_(uint32_t now) {
   bed_minute_ = minute;
   const int off = schedule::minutes(settings_.bed_off), on = schedule::minutes(settings_.bed_on);
   if (off < 0) return false;
-  // Bedtime over while a plane held the screen on: it stays on.
+  // Bedtime over while an aircraft held the screen on: it stays on.
   if (settings_.bed_wake && minute == on) bed_held_ = false;
   if (minute == off || (first && settings_.bed_wake && on >= 0 && schedule::within(minute, off, on))) {
-    // A watched plane or an emergency holds the screen on: dark once it has gone (sleep_or_wake_).
+    // A watched aircraft or an emergency holds the screen on: dark once it has gone (sleep_or_wake_).
     if (held_awake_(now)) {
       bed_held_ = true;
       ESP_LOGI(TAG, "Bedtime, held off by an alert");
@@ -1150,7 +1161,8 @@ void Skyscope::go_to_sleep_(const std::string &why) {
   finish_swipe_();
   close_weather_();
   close_today_();
-  // Dark, and nothing drawn: an AMOLED shows black as off. The worker asks for no planes or tiles meanwhile.
+  close_radio_page_();
+  // Dark, and nothing drawn: an AMOLED shows black as off. The worker asks for no aircraft or tiles meanwhile.
   asleep_ = true;
   if (brightness_) brightness_->set_level(0);
   applied_brightness_ = 0;
@@ -1330,7 +1342,7 @@ void Skyscope::update_frame_() {
   if (new_plan) {
     framed_plan_rev_ = plan_rev_;
     view::new_frame(view_);
-    seen_flights_rev_ = AGAIN;  // the planes again, on the new frame
+    seen_flights_rev_ = AGAIN;  // the aircraft again, on the new frame
     last_status_ = 0;  // the credits again, at once
   }
 }
@@ -1359,7 +1371,7 @@ void Skyscope::update_planes_(uint32_t now) {
     tracked_rev_ = rev;
   }
   seen_flights_rev_ = rev;
-  // The plane followed, out of reach of the reports: where it is likely to be (or was last seen), dimmed.
+  // The aircraft followed, out of reach of the reports: where it is likely to be (or was last seen), dimmed.
   flights_.erase(std::remove_if(flights_.begin(), flights_.end(), [](const feed::Flight &f) { return f.estimated; }),
                  flights_.end());
   if (following_() && follower_.phase(now) == follow::LOST &&
@@ -1370,10 +1382,10 @@ void Skyscope::update_planes_(uint32_t now) {
   }
   const bool radar = s.map == RADAR;
   plan::Overlay o = overlay::build(flights_, s, plan_.view, tracks_, lv_tick_get(), ui::px_per_mm, radar);
-  // The plane followed: its route under everything, and its track from its trail, the whole flight or as many minutes
+  // The aircraft followed: its route under everything, and its track from its trail, the whole flight or as many minutes
   // as chosen.
   if (following_() && route_.known) o.route = follow::route_on(route_, plan_.view);
-  // Else the plane picked: its route under everything too, while its card shows it.
+  // Else the aircraft picked: its route under everything too, while its card shows it.
   else if (!following_() && picked_route_.known && !picked_.empty() && picked_ == route_asked_hex_)
     o.route = follow::route_on(picked_route_, plan_.view);
   if (following_()) o.followed = follower_.hex();
@@ -1460,8 +1472,8 @@ void Skyscope::update_card_() {
                                  f->estimated ? "estimated, out of reach" : ""});
   set_text(card_rows_[2], more);
   set_shown(card_rows_[2], !more.empty());
-  // Which way to look for it from the place, while the view is the place's own (not a plane followed far away) and the
-  // plane is near enough to be seen.
+  // Which way to look for it from the place, while the view is the place's own (not an aircraft followed far away) and the
+  // aircraft is near enough to be seen.
   const geo::Sight sight = overlay::sight_of(*f, settings_.lat, settings_.lon);
   const bool near_enough =
       settings_.located && !following_() && !f->estimated && sight.meters < SIGHT_MOST_NM * geo::NM;
@@ -1471,17 +1483,17 @@ void Skyscope::update_card_() {
   ask_photo_(settings_.photos && !offline_ && !f->estimated && !feed::made_up_address(*f) ? f->hex : std::string());
   show_photo_();
   set_text(lv_obj_get_child(card_follow_, 0), followed ? "Stop following" : "Follow");
-  // Off a network nothing can be followed: the radio hears only what is near. Nor can a plane known by a made-up
+  // Off a network nothing can be followed: the radio hears only what is near. Nor can an aircraft known by a made-up
   // address: it names no aircraft to look up.
   set_shown(card_follow_, !offline_ && !feed::made_up_address(*f));
   set_shown(card_, true);
 }
 
-// The route of the plane picked, asked of the worker once for each plane and callsign; a new pick drops the last one's.
+// The route of the aircraft picked, asked of the worker once for each aircraft and callsign; a new pick drops the last one's.
 void Skyscope::ask_picked_route_(const feed::Flight &f) {
   {
     std::lock_guard<std::mutex> guard(lock_);
-    // The worker's answer, if it is for the plane asked last (one picked before may answer after another is).
+    // The worker's answer, if it is for the aircraft asked last (one picked before may answer after another is).
     if (shared_.picked_route_rev != picked_route_rev_) {
       picked_route_rev_ = shared_.picked_route_rev;
       if (shared_.picked_route.callsign == route_asked_callsign_) {
@@ -1501,7 +1513,7 @@ void Skyscope::ask_picked_route_(const feed::Flight &f) {
 
 PhotoImage::~PhotoImage() { heap_caps_free(pixels); }
 
-// The photo of the plane `hex` asked of the worker, once a plane; "" lets the one held go, at once, as the terms ask
+// The photo of the aircraft `hex` asked of the worker, once an aircraft; "" lets the one held go, at once, as the terms ask
 // that a photo is kept no longer than it is shown.
 void Skyscope::ask_photo_(const std::string &hex) {
   if (hex == photo_asked_hex_) return;
@@ -1521,7 +1533,7 @@ void Skyscope::ask_photo_(const std::string &hex) {
   }
 }
 
-// The photo the worker brought, if it is the plane's on the card: the picture fitted beside its QR code, which is as
+// The photo the worker brought, if it is the aircraft's on the card: the picture fitted beside its QR code, which is as
 // tall as the picture (at least 12 mm, to be read from arm's length) and gets a white margin of two of its modules.
 void Skyscope::show_photo_() {
   std::shared_ptr<const PhotoImage> got;
@@ -1569,7 +1581,7 @@ void Skyscope::take_alerts_(uint32_t now) {
   {
     std::lock_guard<std::mutex> guard(lock_);
     alerts.swap(shared_.alerts);
-    // The picked plane's route may have come meanwhile: its card again.
+    // The picked aircraft's route may have come meanwhile: its card again.
     if (shared_.picked_route_rev != picked_route_rev_ && !picked_.empty()) seen_flights_rev_ = AGAIN;
     if (shared_.photo_rev != photo_rev_ && !picked_.empty()) seen_flights_rev_ = AGAIN;
   }
@@ -1579,7 +1591,7 @@ void Skyscope::take_alerts_(uint32_t now) {
            : a.kind == sightings::WATCHED ? sound::WATCHED
                                           : sound::OVERHEAD;
   };
-  // With the screen off, a watched plane or an emergency turns it on where the person asked for that (asleep.h); the
+  // With the screen off, a watched aircraft or an emergency turns it on where the person asked for that (asleep.h); the
   // rest are told to Home Assistant only, and heard only with the screen on.
   if (asleep_ && lvgl_) {
     int minute = -1;
@@ -1610,7 +1622,7 @@ void Skyscope::take_alerts_(uint32_t now) {
     if (!asleep_) play_(cue_of(a));
   }
   if (!alerts.empty() && !asleep_) {
-    // An emergency before a watched plane, and a watched plane before one close by, when they came at once.
+    // An emergency before a watched aircraft, and a watched aircraft before one close by, when they came at once.
     const auto *shown = &alerts.back();
     for (const auto &a : alerts)
       if (sound::rank(cue_of(a)) > sound::rank(cue_of(*shown))) shown = &a;
@@ -1642,7 +1654,7 @@ void Skyscope::load_stats_() {
   std::lock_guard<std::mutex> guard(lock_);
   if (shared_.book.unpack(stored->bytes, stored->size)) {
     stats_saved_rev_ = shared_.book_rev;
-    ESP_LOGI(TAG, "The day's tally kept: %u planes", (unsigned) shared_.book.today().planes);
+    ESP_LOGI(TAG, "The day's tally kept: %u aircraft", (unsigned) shared_.book.today().planes);
   }
 }
 
@@ -1670,16 +1682,16 @@ void Skyscope::save_stats_() {
 }
 
 // ---- For Home Assistant (home-assistant.yaml), on the loop.
-uint32_t Skyscope::planes_in_range() {
+uint32_t Skyscope::aircraft_in_range() {
   std::lock_guard<std::mutex> guard(lock_);
   return shared_.book.in_range();
 }
-uint32_t Skyscope::planes_today() {
+uint32_t Skyscope::aircraft_today() {
   std::lock_guard<std::mutex> guard(lock_);
   return shared_.book.today().planes;
 }
 namespace {
-// The nearest plane to the place in the last report, or nullptr: none while a plane far away is followed.
+// The nearest aircraft to the place in the last report, or nullptr: none while an aircraft far away is followed.
 const feed::Flight *nearest_of(const std::vector<feed::Flight> &flights, const Settings &s, bool following) {
   if (following || !s.located) return nullptr;
   const feed::Flight *best = nullptr;
@@ -1695,7 +1707,7 @@ const feed::Flight *nearest_of(const std::vector<feed::Flight> &flights, const S
   return best;
 }
 }  // namespace
-std::string Skyscope::nearest_plane() {
+std::string Skyscope::nearest_aircraft() {
   const feed::Flight *f = nearest_of(flights_, settings_, following_());
   return f ? overlay::name_of(*f) : "";
 }
@@ -1728,7 +1740,7 @@ void Skyscope::set_brightness(int percent) {
 }
 
 // A Wi-Fi chip (an ESP-Hosted coprocessor) running other firmware than the one this firmware carries is brought in line
-// at once: a mismatched one may give no Wi-Fi at all, so this cannot wait for a press on the page. The screen says so
+// at once: a mismatched one may give no Wi-Fi at all, so this cannot wait for a press on the page. The Skyscope says so
 // first, and the install (which holds the loop until it is done, then restarts) starts once that is on the glass. A
 // failed one is not tried again until the next start.
 void Skyscope::update_coprocessor_() {
@@ -1740,7 +1752,7 @@ void Skyscope::update_coprocessor_() {
   update_status_(millis());
   set_timeout("coprocessor", 1500, [this]() {
     coprocessor_->perform();
-    // Done, the restart is on its way and the words stay up; failed, the screen goes on with the chip as it is.
+    // Done, the restart is on its way and the words stay up; failed, the Skyscope goes on with the chip as it is.
     if (coprocessor_->state == update::UPDATE_STATE_NO_UPDATE) return;
     coprocessor_updating_ = false;
     ESP_LOGE(TAG, "The Wi-Fi chip's update failed");
@@ -1757,18 +1769,18 @@ void Skyscope::update_status_(uint32_t now) {
 #endif
   if (resetting_) {
     title = "Starting over";
-    body = "Everything the screen keeps is being erased. It restarts in a moment as a new screen, and opens its "
+    body = "Everything the Skyscope keeps is being erased. It restarts in a moment as a new Skyscope, and opens its "
            "setup network.";
   } else if (coprocessor_updating_) {
     title = "Updating the Wi-Fi chip";
-    body = "Its firmware is being brought up to date with the screen's. Skyscope will restart when finished, in a "
+    body = "Its firmware is being brought up to date with the Skyscope's. Skyscope will restart when finished, in a "
            "minute or so.";
   } else if (install_.busy()) {
     title = "Updating";
     body = "New firmware is being installed. Skyscope will restart when finished.";
   } else if (!joining_.empty()) {
     title = "Joining Wi-Fi";
-    body = "The screen restarts to join \"" + joining_ + "\". If it cannot, it opens its own network \"" +
+    body = "The Skyscope restarts to join \"" + joining_ + "\". If it cannot, it opens its own network \"" +
            (setup_network_.empty() ? App.get_name() : setup_network_) + "\" again after a minute.";
   } else if (portal && !offline_) {
     title = "Set up Wi-Fi";
@@ -1785,7 +1797,7 @@ void Skyscope::update_status_(uint32_t now) {
     }
     body = (name.empty() ? std::string("Joining the Wi-Fi network") : "Joining \"" + name + "\"") +
            "... Or choose another below.";
-    if (radio_fitted) body += " Without a network, the radar shows the planes the radio hears.";
+    if (radio_fitted) body += " Without a network, the radar shows the aircraft the radio hears.";
   } else if (!settings_.located && !following_()) {
     // On a network with no place yet, the menu opens by itself, once: its first rows are the place, and its top the
     // address for a browser. Canceled, this page says what to do instead.
@@ -1847,7 +1859,7 @@ void Skyscope::update_status_(uint32_t now) {
     return;
   }
   address_until_ = 0;
-  // The credits: the map's, and the exchange the planes come from.
+  // The credits: the map's, and the exchange the aircraft come from.
   const Settings &shown = shown_();
   std::string credit = tiles::credit(shown);
   if (shown.airspace && credit.find("FAA") == std::string::npos)
@@ -1860,10 +1872,10 @@ void Skyscope::update_status_(uint32_t now) {
   const Feed preferred = shown.feed;
   const providers::State &first = sources.state(preferred);
   if (sources.order().size == 0) {
-    // The receiver chosen with no address, or the radio on a screen without one, and no other source allowed: a choice
-    // still to make, not a fault, so in the ordinary color. A screen with a radio points to it: its USB stick is a
+    // The receiver chosen with no address, or the radio on a Skyscope without one, and no other source allowed: a choice
+    // still to make, not a fault, so in the ordinary color. A Skyscope with a radio points to it: its USB stick is a
     // receiver too, and the likelier one meant.
-    if (preferred == RADIO) status = "This screen has no radio: choose another source";
+    if (preferred == RADIO) status = "This Skyscope has no radio: choose another source";
     else if (radio_fitted) status = "No receiver address: set one, or choose USB radio for the stick";
     else status = "No receiver address: set it on the web page";
   } else if (sources.all_blocked(now) && (feed_at == 0 || now - feed_at > 60000)) {
@@ -1880,22 +1892,22 @@ void Skyscope::update_status_(uint32_t now) {
     status = "Finding aircraft...";
   } else {
     // The place first, as it was found ("KJFK"), where it was found by a search.
-    // Following a plane: how it is going ("Following BAW286", "out of reach 42 min, estimated") in place of the place.
+    // Following an aircraft: how it is going ("Following BAW286", "out of reach 42 min, estimated") in place of the place.
     std::string where = settings_.place;
     if (!settings_.follow.empty() && !offline_) {
       where = follower_for_ == settings_.follow ? follow::status(follower_, settings_.follow, now)
                                                 : "Looking for " + settings_.follow;
     }
     status = (where.empty() ? std::string() : where + "  \xC2\xB7  ") + std::to_string(shown_count_) + " aircraft";
-    // While the preferred exchange waits, how long it still waits. Where the planes come from is in the credits.
+    // While the preferred exchange waits, how long it still waits. Where the aircraft come from is in the credits.
     if (first.blocked && providers::before(now, first.until))
       status += std::string("  \xC2\xB7  ") + feed::credit(preferred) + " again in " + feed::countdown(first.until,
                                                                                                        now);
-    // How long since the planes last came in, always: in the warning color once they are well out of date.
+    // How long since the aircraft last came in, always: in the warning color once they are well out of date.
     status += "  \xC2\xB7  " + std::to_string((now - feed_at) / 1000) + " s ago";
     if (now - feed_at > 3 * 1000 * (uint32_t) settings_.refresh_s + 10000) color = colors::WARNING;
   }
-  // Off a network, the planes are the radio's alone, and said so.
+  // Off a network, the aircraft are the radio's alone, and said so.
   if (offline_) status += "  \xC2\xB7  no Wi-Fi";
   if (shown.map != RADAR) {
     if (plan_.tile_z < 0) {
@@ -1924,7 +1936,7 @@ void Skyscope::update_status_(uint32_t now) {
 }
 }  // namespace esphome::skyscope
 
-// ---------------------------------------------------------------- following a plane (follow.h)
+// ---------------------------------------------------------------- following an aircraft (follow.h)
 
 namespace esphome::skyscope {
 void Skyscope::follow_tick_(uint32_t now) {
@@ -1936,7 +1948,7 @@ void Skyscope::follow_tick_(uint32_t now) {
       follower_for_ = shared_.follower_for;
       route_ = shared_.route;
       seen_flights_rev_ = AGAIN;  // its card and its estimate drawn again
-      // Its trail: begun afresh for another plane, from the track the screen already has of it, and on with each
+      // Its trail: begun afresh for another aircraft, from the track the Skyscope already has of it, and on with each
       // report of it (not its estimates).
       if (follower_.known()) {
         if (trail_.hex() != follower_.hex()) {
@@ -1953,8 +1965,8 @@ void Skyscope::follow_tick_(uint32_t now) {
   if (!asking) follow_asking_since_ = 0;
   else if (!follow_asking_since_) follow_asking_since_ = now | 1;
   const bool settled = follow_asking_since_ && now - follow_asking_since_ >= 2 * follow::HEX_EVERY_MS;
-  // Landed, or lost too long: following stops by itself, and the view goes back to the place. Not before the screen
-  // has been awake on its network long enough to have asked for the plane again.
+  // Landed, or lost too long: following stops by itself, and the view goes back to the place. Not before the Skyscope
+  // has been awake on its network long enough to have asked for the aircraft again.
   if (asked && settled && (phase == follow::LANDED || phase == follow::GAVE_UP)) {
     ESP_LOGI(TAG, "%s: following stops", follow::status(follower_, settings_.follow, now).c_str());
     Settings s = settings_;
@@ -1963,7 +1975,7 @@ void Skyscope::follow_tick_(uint32_t now) {
     use_settings_(s);
     return;
   }
-  // Found: its address kept with the settings, so a restart over an ocean still knows which plane it is.
+  // Found: its address kept with the settings, so a restart over an ocean still knows which aircraft it is.
   if (asked && follower_.known() && settings_.follow_hex != follower_.hex()) {
     Settings s = settings_;
     s.follow_hex = follower_.hex();
@@ -1984,7 +1996,7 @@ void Skyscope::follow_tick_(uint32_t now) {
   refresh_follow_keys_();
   // The view a preview's fingers chose stays while they choose it (preview.cpp).
   if (previewing_ || width_ <= 0) return;
-  // A plane followed from now (just found, another one, or again after a restart): at its own range, the map moving
+  // An aircraft followed from now (just found, another one, or again after a restart): at its own range, the map moving
   // about once a minute with it. Back from offline it keeps the range it had.
   if (ranged_hex_ != follower_.hex()) {
     ranged_hex_ = follower_.hex();
@@ -1992,7 +2004,7 @@ void Skyscope::follow_tick_(uint32_t now) {
     return;
   }
   const geo::Place p = follower_.where(now);
-  // With the whole route in view the view stays until the plane would leave it; else it steps with the plane.
+  // With the whole route in view the view stays until the aircraft would leave it; else it steps with the aircraft.
   const double keep = route_view_ ? 0.95 : follow::KEEP;
   if (center_.on && center_.hex == follower_.hex() && !follow::off_center(plan_.view, p.lat, p.lon, keep)) {
     plan_ahead_(now, p);
@@ -2001,7 +2013,7 @@ void Skyscope::follow_tick_(uint32_t now) {
   route_view_ = false;
   const feed::Flight &f = follower_.last();
   geo::Place c = follow::center_for(plan_.view, p.lat, p.lon, f.has_heading, f.heading);
-  // The view drawn ahead, where the plane is about where it would put it: taken as it is, so its frame is the one
+  // The view drawn ahead, where the aircraft is about where it would put it: taken as it is, so its frame is the one
   // the worker has ready.
   const bool took_ahead = ahead_.on && ahead_.hex == follower_.hex() && ahead_view_.zoom == plan_.view.zoom &&
                           f.has_heading && follow::suits(ahead_view_, p.lat, p.lon, f.heading);
@@ -2016,8 +2028,8 @@ void Skyscope::follow_tick_(uint32_t now) {
   set_center_(next);
 }
 
-// The next step's view, for the worker to draw while the plane flies there: where the plane, flying on as it is, goes
-// past KEEP, and the middle a step would take there. Kept while it still suits that place (a plane that holds its way
+// The next step's view, for the worker to draw while the aircraft flies there: where the aircraft, flying on as it is, goes
+// past KEEP, and the middle a step would take there. Kept while it still suits that place (an aircraft that holds its way
 // keeps the same one), looked at again each second, and none where the next view would show another map (a chart of
 // the United States at its border) or the map is the radar.
 void Skyscope::plan_ahead_(uint32_t now, const geo::Place &plane) {
@@ -2072,7 +2084,7 @@ void Skyscope::set_center_(const follow::Center &c, int range_nm) {
   }
   const bool new_range = s.range_nm != settings_.range_nm || s.own_range_nm != settings_.own_range_nm;
   if (c == center_ && !new_range) return;
-  // A step of the map along with its plane: the glass as it was, moved to the new view, stays until the new frame is
+  // A step of the map along with its aircraft: the glass as it was, moved to the new view, stays until the new frame is
   // whole, so the map moves in one step instead of through the bare ground while its tiles come.
   const bool step = center_.on && c.on && ui_built_ && !menu_ && !frozen_shown_ && !asleep_ && shown_().map != RADAR;
   if (step) target_view_ = plan_.view;
@@ -2212,7 +2224,7 @@ void Skyscope::draw_own_symbol_(lv_obj_t *key, int side) {
 
 void Skyscope::refresh_follow_keys_() {
   if (!follow_keys_) return;
-  // Not over a plane's card, which lies along the bottom too.
+  // Not over an aircraft card, which lies along the bottom too.
   const bool shown = following_() && !menu_ && !asleep_ && lv_obj_has_flag(card_, LV_OBJ_FLAG_HIDDEN);
   set_shown(follow_keys_, shown);
   if (!shown) return;
@@ -2222,7 +2234,7 @@ void Skyscope::refresh_follow_keys_() {
 
 void Skyscope::show_route_() {
   if (!following_() || !route_.known || width_ <= 0) return;
-  // The route's great circle and the plane, all of them on the glass.
+  // The route's great circle and the aircraft, all of them on the glass.
   std::vector<geo::Place> places = follow::route_places(route_, 24);
   places.push_back(follower_.where(millis()));
   const follow::Fit f = follow::fit(places, width_, height_, round_);
@@ -2236,7 +2248,7 @@ void Skyscope::show_route_() {
 
 void Skyscope::show_plane_(int range_nm) {
   if (!follower_.known() || width_ <= 0) return;
-  // Around it at its own range (follow.h plane_range_nm) or the one given, the plane a little behind the middle as the
+  // Around it at its own range (follow.h plane_range_nm) or the one given, the aircraft a little behind the middle as the
   // view steps with it.
   const geo::Place p = follower_.where(millis());
   const feed::Flight &f = follower_.last();
@@ -2250,7 +2262,7 @@ void Skyscope::show_plane_(int range_nm) {
   c.lon = at.lon;
   c.hex = follower_.hex();
   route_view_ = false;
-  ESP_LOGI(TAG, "Following: %d NM around the plane at %.0f kt", range_nm, f.has_speed ? f.speed : 0.0f);
+  ESP_LOGI(TAG, "Following: %d NM around the aircraft at %.0f kt", range_nm, f.has_speed ? f.speed : 0.0f);
   set_center_(c, range_nm);
 }
 

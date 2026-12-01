@@ -6,24 +6,24 @@ How the code is laid out, how to build and test it, and how releases are made. B
 
 - `skyscope.yaml`: the device config. `boards/`: one file per board, picked by the `board` substitution.
 - `components/skyscope/`: the firmware, an ESPHome external component. `skyscope.h` explains how its two threads
-  share the work. The headers that need no screen are plain C++ with no ESPHome or ESP-IDF includes, so the host tests
+  share the work. The headers that need no Skyscope are plain C++ with no ESPHome or ESP-IDF includes, so the host tests
   can build them; `AGENTS.md` lists them.
 - `components/rgb_panel/`: the LCD 2.8B's display driver.
-- `tests/`: the host tests, the page's tests, and the tests against a real screen with the mock they use.
+- `tests/`: the host tests, the page's tests, and the tests against a real Skyscope with the mock they use.
 - `tools/`: the release manifest, the aircraft sheet, the emblem, the screenshots, and the wake category table.
 
 ## Building
 
 - `make firmware` builds for `BOARD` (the AMOLED 2.41 unless told another), with the ESPHome version in the `Makefile`
   (`make firmware-esphome` installs it). `make firmware-all` builds every board, as a release does.
-- `make firmware-flash DEVICE=<address or serial port>` builds and installs. The screen shows **Updating** while a
+- `make firmware-flash DEVICE=<address or serial port>` builds and installs. The Skyscope shows **Updating** while a
   build sent over Wi-Fi comes in.
 - `make` builds the firmware and runs `make test` (and `make test-esp32` too, given `DEVICE`).
 - `make help` lists every target; `make clean` removes what the build and tests leave, keeping ESPHome's toolchain.
 - `make factory-reset DEVICE=<address>` (with `PASSWORD=<its web password>` where one is set) erases everything a
-  screen keeps and restarts it as a new one, as its menu's **Factory reset** does. It asks first.
+  Skyscope keeps and restarts it as a new one, as its menu's **Factory reset** does. It asks first.
 
-## Tests that need no screen
+## Tests that need no Skyscope
 
 `make test` runs these, as CI does on every push and before every release. It needs a C++20 compiler, Python 3 and
 Node 18 or newer.
@@ -34,60 +34,60 @@ Node 18 or newer.
   and that the web server prints no floats (`tests/test_web_stack.py`: its task's small stack ran out over one).
 - `make test-page`: the web page's script (`tests/test_page.mjs`).
 - `make test-markers` draws every aircraft shape on a sheet (`tests/build/markers.png`); CI keeps it with each run.
-- `make emblem` draws the emblem (`components/skyscope/emblem.h`) as the screen's own code does, on a sheet to look at
+- `make emblem` draws the emblem (`components/skyscope/emblem.h`) as the Skyscope's own code does, on a sheet to look at
   (`tests/build/emblem.png`), and writes `docs/emblem.svg` and the web page's copy (`tests/build/emblem-page.svg`,
   pasted into `page.h` after a change).
 
-## Tests against a real screen
+## Tests against a real Skyscope
 
-These need a screen on the network running a firmware with the test API (`test_api: true`, the default). Every setting
-they change is put back, and they never print the screen's place. While a run goes on, fingers on the glass do nothing
+These need a Skyscope on the network running a firmware with the test API (`test_api: true`, the default). Every setting
+they change is put back, and they never print the Skyscope's place. While a run goes on, fingers on the glass do nothing
 (it says `Test running: touch is off`), so a touch cannot upset it; the run's own touches go through the test API.
 The lock ends with the run, or by itself 15 minutes after it was last renewed if the run dies.
 
 All but `test-esp32-public` run against a mock this machine serves (`tests/mock_feed.py`, port 8095, or `PORT=`; each
-screen tested at once needs its own). The screen is sent to the mock (it restarts), every request it makes of a public
+Skyscope tested at once needs its own). The Skyscope is sent to the mock (it restarts), every request it makes of a public
 service goes there, and it is sent back at the end. So a run goes the same way every time and on every board, and
 asks nothing of the public services. `tests/mock_services.py` says what the mock answers for each service, and a run
-fails on any request the mock did not know. The screen must be able to reach this machine
-([under WSL, see below](#a-screen-reaching-a-test-server-under-wsl)).
+fails on any request the mock did not know. The Skyscope must be able to reach this machine
+([under WSL, see below](#a-skyscope-reaching-a-test-server-under-wsl)).
 
 - `make test-esp32 DEVICE=<address>`: the page, settings, status and memory, aircraft, the day's tally, its log (CSV
   and JSON) and `/metrics` (clean names, and no restart), airspace, and the glass through
   `/api/touch`: the menu and its keyboard, its switches and the question before a factory reset (never answered
-  yes), the Wi-Fi list, firmware, the tour, a plane's card, swiping between maps, the weather page and radar, the
-  brightness strip, and on a screen with a speaker the volume strip and `/api/sound`.
+  yes), the Wi-Fi list, firmware, the tour, an aircraft card, swiping between maps, the weather page and radar, the
+  brightness strip, and on a Skyscope with a speaker the volume strip and `/api/sound`.
 - `make test-esp32-full DEVICE=<address>`: also every map drawn whole, a restart that keeps the settings, and sleep
-  and waking: with the screen off, the planes still asked for at the pace set and nothing else, and the alerts that
-  turn it on (with their sound on a screen with a speaker) or keep it on.
+  and waking: with the screen off, the aircraft still asked for at the pace set and nothing else, and the alerts that
+  turn it on (with their sound on a Skyscope with a speaker) or keep it on.
 - `make test-esp32-mock DEVICE=<address>`: the mock as a receiver (filters, range, crowded skies, bad entries, and
   every way a feed can fail) and as the update server (installs that must fail leave the firmware as it is). With
   `INSTALL=.esphome/build/skyscope-<board>/build/firmware.ota.bin`, that build is installed from the mock.
-- `make test-esp32-soak DEVICE=<address> SOAK=60 CHURN=2`: memory watched for an hour under 80 planes, the view
+- `make test-esp32-soak DEVICE=<address> SOAK=60 CHURN=2`: memory watched for an hour under 80 aircraft, the view
   changed every two minutes, failing on a leak or a restart. `ASLEEP=5` turns the screen off for five minutes after
-  each five on, the planes still coming meanwhile.
+  each five on, the aircraft still coming meanwhile.
 - `make test-esp32-public DEVICE=<address>`: the real public services, asked at a test place (New York JFK), to check
-  they still answer as the screen expects. Not repeatable, since the sky and the services change.
+  they still answer as the Skyscope expects. Not repeatable, since the sky and the services change.
 
 ## Pictures
 
 `make screenshots DEVICE=<address>` (`ONLY=streets-dark,radar` for some) takes the pictures in
-[screens.md](screens.md) from the screen's own glass, at public airports, never the screen's own place, into a folder
-for its board (`docs/screens/p4`, `docs/screens/amoled`). Two screens can be taken at once, each with its own `PORT`.
-A round screen's pictures are round, the corners its glass does not have left clear, so they look right on a page of
+[screens.md](screens.md) from the Skyscope's own glass, at public airports, never the Skyscope's own place, into a folder
+for its board (`docs/screens/p4`, `docs/screens/amoled`). Two Skyscopes can be taken at once, each with its own `PORT`.
+A round Skyscope's pictures are round, the corners its glass does not have left clear, so they look right on a page of
 any color (`tools/screenshots.py --round` does the same to pictures taken before).
 
-The screen is sent to this machine for every request (the test API's divert, a restart each way). The maps, airspace
-and weather are passed on to the real services and are the real ones; everything else is made up here. The planes
+The Skyscope is sent to this machine for every request (the test API's divert, a restart each way). The maps, airspace
+and weather are passed on to the real services and are the real ones; everything else is made up here. The aircraft
 come as a receiver's, or on the P4 as made-up ADS-B messages handed to its radio (`tests/mock_radio.py`, read back by
-the screen's own decoder in the host tests), and as the exchanges' for a plane followed; all are credited as
+the Skyscope's own decoder in the host tests), and as the exchanges' for an aircraft followed; all are credited as
 **simulated** on the glass. One of them is NASA 905 with Enterprise, circling the Statue of Liberty, whose card has a
 route and a NASA photo (`tools/nasa905.jpg`, public domain) where a Planespotters.net photo goes; the others have
 neither. The network-based place Locate offers is the scene's town. The day's tally is set aside for the run, so the
-made-up planes never count in the real day. It writes `docs/screens.md` and puts every setting back. It needs the
-test API and, like the device tests, a screen that can reach this machine.
+made-up aircraft never count in the real day. It writes `docs/screens.md` and puts every setting back. It needs the
+test API and, like the device tests, a Skyscope that can reach this machine.
 
-## A screen reaching a test server under WSL
+## A Skyscope reaching a test server under WSL
 
 WSL's default network is a private one behind Windows, which nothing on the network can reach. In
 `%UserProfile%\.wslconfig`:
@@ -99,7 +99,7 @@ networkingMode=mirrored
 
 then `wsl --shutdown` and open WSL again: it shares the PC's own address. Windows' firewall for WSL still refuses
 connections from the network; in a PowerShell run as administrator, allow the mock's ports (8095, and one more for each
-screen tested at once):
+Skyscope tested at once):
 
 ```powershell
 New-NetFirewallHyperVRule -Name skyscope-mock -DisplayName "Skyscope mock feed" -Direction Inbound `
@@ -110,10 +110,10 @@ New-NetFirewallHyperVRule -Name skyscope-mock -DisplayName "Skyscope mock feed" 
 
 ## Releasing
 
-Maintainers only. Pushing a tag publishes firmware that every screen is offered.
+Maintainers only. Pushing a tag publishes firmware that every Skyscope is offered.
 
 1. `make release-version VERSION=x.y.z` sets `version` in `skyscope.yaml` and commits it.
 2. `make release-tag MSG="What changed, in one line"` checks that main is committed and current, builds every board,
-   runs the tests and makes the annotated tag `v<version>`. The tag's message is the summary the screen's page shows.
+   runs the tests and makes the annotated tag `v<version>`. The tag's message is the summary the Skyscope's page shows.
 3. `make release` asks, then pushes main and the tag. `.github/workflows/release.yml` builds every board, makes the
    GitHub release and publishes each board's firmware with its own manifest (`tools/release_site.py`).

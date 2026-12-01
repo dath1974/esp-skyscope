@@ -1,4 +1,4 @@
-// The screen's own settings menu: a long press on the map opens it. At its top are the pages a swipe opens too (the
+// The Skyscope's own settings menu: a long press on the map opens it. At its top are the pages a swipe opens too (the
 // weather, the day's tally). Then one row a setting (menu_rows.h), grouped under headings as the web page groups them:
 // its name, and its value between two keys that step it back and on, or a switch for one that is on or off, or a field
 // a tap opens the keyboard on (editor.cpp), or both. The changes wait in a copy of the settings and are applied
@@ -8,7 +8,7 @@
 //
 // The Network group begins with the Wi-Fi network, whose field opens the networks in reach (editor.cpp). On a board
 // with a card slot the map card follows, as on the web page: what the card is, its space as a bar (the tiles, the log
-// of planes seen, everything else, and free), what the screen keeps on it map by map, and keys to look for it again,
+// of aircraft seen, everything else, and free), what the Skyscope keeps on it map by map, and keys to look for it again,
 // clear the tiles, format it, and stop a download; clearing and formatting ask first. The last group, About, has the firmware (the version running, the newest release, Check and Install: a second tap installs,
 // and the menu's changes are dropped), the tour again (tour.cpp), a restart and the factory reset. The last two ask
 // first, on a page of their own.
@@ -38,7 +38,7 @@ namespace {
 constexpr int MENU_SAVE = -1, MENU_CANCEL = -2, MENU_UP = -3, MENU_DOWN = -4, MENU_CHECK = -5, MENU_INSTALL = -6,
               MENU_WIFI = -7, MENU_WEATHER = -8, MENU_TODAY = -9, MENU_TOUR = -10, MENU_RESTART = -11,
               MENU_RESET = -12, MENU_CARD_MOUNT = -13, MENU_CARD_CLEAR = -14, MENU_CARD_FORMAT = -15,
-              MENU_CARD_STOP = -16;
+              MENU_CARD_STOP = -16, MENU_RADIO = -17;
 // A row's keys, by row * 3 and one of these in their user data.
 enum { STEP_BACK, STEP_ON, EDIT };
 constexpr uint32_t ARMED_MS = 4000;     // Install's second tap, within this
@@ -70,7 +70,7 @@ void Skyscope::open_menu_() {
     shared_.count_ask++;
   }
   build_menu_();
-  // The planes stop being drawn under it.
+  // The aircraft stop being drawn under it.
   view::set_hidden(view_, true);
   ESP_LOGI(TAG, "Opened");
 }
@@ -161,16 +161,23 @@ void Skyscope::build_menu_() {
   };
   lv_obj_t *card = nullptr, *box = nullptr;
 
-  // The pages first: they are what a menu is most often opened for, and a swipe opens each too (wxpage.cpp,
-  // todaypage.cpp). Not on a screen with no place yet, which has neither: its menu begins with the place.
-  menu_weather_ = menu_today_ = nullptr;
-  if (settings_.located) {
+  // The pages first: they are what a menu is most often opened for, and a swipe opens the first two too (wxpage.cpp,
+  // todaypage.cpp). Not on a Skyscope with no place yet, which has neither: its menu begins with the place. The
+  // radio's page (radiopage.cpp) needs no place, only a radio.
+  menu_weather_ = menu_today_ = menu_radio_ = nullptr;
+  if (settings_.located || radio_fitted) {
     card = group("Show", box);
     lv_obj_t *keys = keys_of(card);
-    menu_weather_ = key_(keys, "Weather", MENU_WEATHER, 0, 0, tall);
-    menu_today_ = key_(keys, "Today's planes", MENU_TODAY, 0, 0, tall);
-    lv_obj_set_flex_grow(menu_weather_, 1);
-    lv_obj_set_flex_grow(menu_today_, 1);
+    if (settings_.located) {
+      menu_weather_ = key_(keys, "Weather", MENU_WEATHER, 0, 0, tall);
+      menu_today_ = key_(keys, "Today's aircraft", MENU_TODAY, 0, 0, tall);
+      lv_obj_set_flex_grow(menu_weather_, 1);
+      lv_obj_set_flex_grow(menu_today_, 1);
+    }
+    if (radio_fitted) {
+      menu_radio_ = key_(keys, "Radio", MENU_RADIO, 0, 0, tall);
+      lv_obj_set_flex_grow(menu_radio_, 1);
+    }
   }
 
   const auto &rows = menu::rows();
@@ -359,13 +366,13 @@ void Skyscope::build_menu_() {
     return field;
   };
   menu_tour_ = action("Tour", "Take the tour", MENU_TOUR);
-  menu_restart_ = action("Restart", "Restart the screen", MENU_RESTART);
+  menu_restart_ = action("Restart", "Restart the Skyscope", MENU_RESTART);
   menu_reset_ = action("Start over", "Factory reset", MENU_RESET);
   set_color(lv_obj_get_child(menu_reset_, 0), colors::ERROR);
 
   // Where else they are set.
-  std::string where = "Another way up restarts the screen when saved.";
-  if (!address.empty()) where += " All of this is on the screen's web page too, at the address at the top.";
+  std::string where = "Another way up restarts the Skyscope when saved.";
+  if (!address.empty()) where += " All of this is on the Skyscope's web page too, at the address at the top.";
   lv_obj_t *foot = text(list, ui::fonts.small, c.muted, where.c_str());
   lv_obj_set_width(foot, lv_pct(100));
   lv_obj_set_style_pad_all(foot, ui::mm(1), 0);
@@ -476,6 +483,10 @@ void Skyscope::menu_action_(int action) {
     open_today_();
     return;
   }
+  if (action == MENU_RADIO) {
+    open_radio_page_();
+    return;
+  }
   if (action == MENU_TOUR) {
     // The menu's changes kept, as by Save, and the tour from its beginning over the map.
     const Settings changed = menu_settings_;
@@ -491,7 +502,7 @@ void Skyscope::menu_action_(int action) {
   }
   if (action == MENU_RESTART) {
     const Settings changed = menu_settings_;
-    ask_("Restart the screen?", "It is back in a few seconds. The menu's changes are kept.", "Restart",
+    ask_("Restart the Skyscope?", "It is back in a few seconds. The menu's changes are kept.", "Restart",
          [this, changed]() {
            close_menu_();
            apply_menu_(changed);
@@ -512,23 +523,23 @@ void Skyscope::menu_action_(int action) {
   }
   if (action == MENU_CARD_CLEAR) {
     ask_("Clear the map tiles?",
-         "Every map tile the screen keeps on the card is deleted, a few at a time while it has nothing else to do, and "
-         "a download under way stops. Maps are fetched again as they are shown. The log of the planes seen and "
+         "Every map tile the Skyscope keeps on the card is deleted, a few at a time while it has nothing else to do, and "
+         "a download under way stops. Maps are fetched again as they are shown. The log of the aircraft seen and "
          "anything else on the card stay.",
          "Clear tiles", [this]() { ask_card_(&Shared::clear_ask); });
     return;
   }
   if (action == MENU_CARD_FORMAT) {
     ask_("Format the map card?",
-         "Everything on the card is erased, not only the screen's tiles: the log of the planes seen and any other "
+         "Everything on the card is erased, not only the Skyscope's tiles: the log of the aircraft seen and any other "
          "files too. The card is made FAT32, which takes some seconds.",
          "Format", [this]() { ask_card_(&Shared::format_ask); });
     return;
   }
   if (action == MENU_RESET) {
     ask_("Factory reset?",
-         "Everything the screen keeps is erased: every setting and the place, the Wi-Fi networks, the web password, "
-         "the day's tally and Home Assistant's key. It restarts as a new screen and opens its setup network. The map "
+         "Everything the Skyscope keeps is erased: every setting and the place, the Wi-Fi networks, the web password, "
+         "the day's tally and Home Assistant's key. It restarts as a new Skyscope and opens its setup network. The map "
          "card is left as it is.",
          "Erase everything", [this]() { factory_reset_(); });
     return;
@@ -566,7 +577,7 @@ void Skyscope::menu_action_(int action) {
 }
 
 void Skyscope::apply_menu_(const Settings &menu) {
-  // The tour is no row of the menu: whether it is still to be shown is as the screen has it now, not as it was when
+  // The tour is no row of the menu: whether it is still to be shown is as the Skyscope has it now, not as it was when
   // the menu opened (the tour's last step is the menu itself).
   Settings changed = menu;
   changed.tour = settings_.tour;
@@ -767,6 +778,7 @@ void Skyscope::close_menu_() {
   close_editor_();
   close_color_();
   close_today_();
+  close_radio_page_();
   close_weather_();
   lv_obj_delete(menu_);
   menu_ = nullptr;
@@ -777,11 +789,11 @@ void Skyscope::close_menu_() {
   menu_fields_.clear();
   menu_switches_.clear();
   menu_wifi_ = menu_wifi_value_ = nullptr;
-  menu_weather_ = menu_today_ = menu_tour_ = menu_restart_ = menu_reset_ = nullptr;
+  menu_weather_ = menu_today_ = menu_radio_ = menu_tour_ = menu_restart_ = menu_reset_ = nullptr;
   menu_card_ = MenuCard{};
   menu_fw_line_ = menu_fw_install_ = menu_fw_check_ = nullptr;
   menu_save_ = menu_cancel_ = menu_up_ = menu_down_ = nullptr;
-  // The radar's scope clean again (its beam stopped where it was while the menu was open), then the planes and beam.
+  // The radar's scope clean again (its beam stopped where it was while the menu was open), then the aircraft and beam.
   if (shown_().map == RADAR && scope_background_ && canvas_buffer_) {
     std::memcpy(canvas_buffer_, scope_background_, (size_t) width_ * height_ * 2);
     lv_obj_invalidate(canvas_);

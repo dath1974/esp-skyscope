@@ -1,7 +1,7 @@
 # A release: push a tag v<version> whose version is the one in skyscope.yaml (substitutions: version). This builds the
-# firmware, makes a GitHub release with it, and publishes it on GitHub Pages, where the screens look for it
+# firmware, makes a GitHub release with it, and publishes it on GitHub Pages, where the Skyscopes look for it
 # (skyscope.yaml: update:), once the tests pass (tests.yml). The tag's message (git tag -a) is the release's summary on
-# the screens' page.
+# the Skyscopes' page.
 name: Release
 
 on:
@@ -68,7 +68,7 @@ jobs:
           done
 
       # A folder for each board, with its manifest and firmware.
-      - name: The files for the screens
+      - name: The files for the Skyscopes
         env:
           VERSION: ${{ steps.version.outputs.version }}
           SUMMARY: ${{ steps.version.outputs.summary }}

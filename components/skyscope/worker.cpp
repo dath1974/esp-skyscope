@@ -1,4 +1,4 @@
-// The worker task: the planes from the ADS-B exchange, the map's tiles into the base frame, and the places typed in the
+// The worker task: the aircraft from the ADS-B exchange, the map's tiles into the base frame, and the places typed in the
 // menu (places.h). Everything here may take seconds (a TLS handshake, a slow tile server), so none of it runs on
 // ESPHome's loop.
 #include "skyscope.h"
@@ -30,18 +30,18 @@ namespace {
 // of (a chart outside its country) is kept as empty, so it is not asked for again and again. Every board keeps
 // CACHE_BYTES of them; one with PSRAM to spare (the P4's 32 MB) keeps more, up to CACHE_MOST_BYTES: half of what is
 // free at the start beyond CACHE_HEADROOM, which is left for the frames kept and drawn ahead, the radar's loop and
-// a photo. So a map swiped back to, or the next step of a plane followed, is there without the network or the card.
+// a photo. So a map swiped back to, or the next step of an aircraft followed, is there without the network or the card.
 constexpr size_t CACHE_BYTES = 3 * 1024 * 1024, CACHE_MOST_BYTES = 12 * 1024 * 1024;
 constexpr size_t CACHE_HEADROOM = 8 * 1024 * 1024;
-// PSRAM the cache leaves free for the rest of the screen: the frames, the feed, the planes' trails. Something that
+// PSRAM the cache leaves free for the rest of the Skyscope: the frames, the feed, the aircraft's trails. Something that
 // finds none aborts, so a board with little to spare (the LCD 2.8B, whose glass's frames take much of it) keeps fewer
 // tiles.
 constexpr size_t PSRAM_SPARE = 1024 * 1024;
 constexpr uint32_t TILE_TTL_MS = 24 * 3600 * 1000;
 constexpr size_t MOST_TILE_BYTES = 512 * 1024, MOST_FEED_BYTES = 768 * 1024;
-// Of a report, the planes beyond the most shown that are kept (overlay.h keep_showable).
+// Of a report, the aircraft beyond the most shown that are kept (overlay.h keep_showable).
 constexpr int KEEP_EXTRA = 20;
-// A route asked of adsb.lol is kept this long for a plane picked again (adsb.lol keeps its own for 20 minutes), and
+// A route asked of adsb.lol is kept this long for an aircraft picked again (adsb.lol keeps its own for 20 minutes), and
 // this many of them.
 constexpr uint32_t ROUTE_KEPT_MS = 20 * 60 * 1000;
 constexpr size_t MOST_KNOWN_ROUTES = 24;
@@ -50,7 +50,7 @@ constexpr uint32_t ROUTES_DOWN_MS = 10 * 60 * 1000;
 // The photo API's answers kept (photos.h), and the largest a photo is decoded at (the regular thumbnail, 200 wide).
 constexpr size_t MOST_KNOWN_PHOTOS = 32;
 constexpr int PHOTO_MOST_PX = 256;
-// The radio's planes are in memory: taken every second while it listens; one with no stick is looked at again soon.
+// The radio's aircraft are in memory: taken every second while it listens; one with no stick is looked at again soon.
 constexpr uint32_t RADIO_EVERY_MS = 1000;
 constexpr int RADIO_RETRY_S = 5;
 struct Cached {
@@ -137,7 +137,7 @@ constexpr uint32_t TILE_RETRY_FIRST_MS = 2000, TILE_RETRY_MOST_MS = 60000;
 // each time it fails again, at most 15 minutes. One it was too busy for waits a minute at least: its limit is of
 // requests a minute from all of them.
 constexpr uint32_t AIRSPACE_RETRY_FIRST_MS = 30000, AIRSPACE_RETRY_MOST_MS = 15 * 60000, AIRSPACE_BUSY_MS = 60000;
-// The airspace shown this long is kept in flash for the next start (airspace.h pack), so a map moved past, or a plane
+// The airspace shown this long is kept in flash for the next start (airspace.h pack), so a map moved past, or an aircraft
 // followed step by step, does not write the flash each time.
 constexpr uint32_t AIRSPACE_KEEP_AFTER_MS = 60000;
 const char *const AIRSPACE_NVS = "skyscope_air", *const AIRSPACE_NVS_KEY = "map";
@@ -236,7 +236,7 @@ std::vector<places::Found> find_places(const std::string &q, http::Body &body, c
   return all;
 }
 
-// Where the screen may be, for a search with nothing typed: `found` holds where its own radio's planes put it
+// Where the Skyscope may be, for a search with nothing typed: `found` holds where its own radio's aircraft put it
 // (locate.h), if they do, and `why` why not; then where its internet address is (freeipapi.com, asked only now). Each
 // is offered to pick, never set by itself.
 std::vector<places::Found> find_here(std::vector<places::Found> found, std::string why, bool connected,
@@ -255,7 +255,7 @@ std::vector<places::Found> find_here(std::vector<places::Found> found, std::stri
                             : e;
     body.clear();
   } else if (why.empty()) {
-    why = "The screen is not on a network";
+    why = "The Skyscope is not on a network";
   }
   if (found.empty()) error = why;
   return found;
@@ -305,7 +305,7 @@ std::shared_ptr<weather::Report> find_weather(const Settings &settings, http::Bo
     const http::Result r = http::get(mos_url(report->station), body, MOST_REPLY_BYTES, agent, "application/json");
     if (r.status == 200) read_mos(text(), body.size, doc, report->mos, error);
   }
-  // As far as the planes come from at most: a range out over an ocean asks no more of the weather than that.
+  // As far as the aircraft come from at most: a range out over an ocean asks no more of the weather than that.
   const int range_nm = std::min(settings.range_nm, FEED_REACH_NM);
   const double reach = std::max(50, range_nm);
   if (ask(airsigmet_url()) &&
@@ -344,7 +344,7 @@ void Skyscope::worker_() {
   Shared::TileTimes times;
   int64_t frame_began_us = 0;
   int frame_drawn = 0;  // its tiles drawn since it was begun
-  // The frame of the next step while a plane is followed (follow.h next_center), drawn ahead while the glass shows
+  // The frame of the next step while an aircraft is followed (follow.h next_center), drawn ahead while the glass shows
   // this one: its plan, what it shows, which of its tiles are in it and which were tried, and the next to try.
   tiles::Plan ahead;
   uint32_t ahead_rev = 0;
@@ -363,7 +363,7 @@ void Skyscope::worker_() {
   bool radar_drawn = false, radar_looping = false;
   std::vector<radar::Overlay> overlays;  // what each scan drawn over the clean map changed (radar.h)
   uint32_t feed_due = 0;
-  bool was_screen_off = false;  // the planes were last asked for with the screen off, at its slower pace
+  bool was_screen_off = false;  // the aircraft were last asked for with the screen off, at its slower pace
   std::string feed_key;  // the place, range and sources the last request was for: a new one asks at once
   std::string receiver_url;  // the receiver's address the last request was for
   providers::Providers providers;
@@ -388,8 +388,8 @@ void Skyscope::worker_() {
   const int width = width_, height = height_;
   uint32_t search_rev = 0, nominatim_at = 0, weather_ask = 0;
   bool was_offline = false, was_card = false;
-  // The plane followed (follow.h): the settings before the view's follow (`settings` is them as shown), the view's
-  // middle the loop gave, the plane as the reports have seen it and for which follow, the asks still to make for it and
+  // The aircraft followed (follow.h): the settings before the view's follow (`settings` is them as shown), the view's
+  // middle the loop gave, the aircraft as the reports have seen it and for which follow, the asks still to make for it and
   // when the next is due. exchange_at: when an exchange was last asked, so two requests are never too close.
   Settings saved;
   follow::Center center;
@@ -399,20 +399,21 @@ void Skyscope::worker_() {
   std::vector<follow::Ask> follow_asks;
   size_t follow_next = 0;
   uint32_t follow_due = 0, exchange_at = 0;
+  uint32_t near_due = 0;  // the next ask for the radio's page (hearing.h)
   // Its route (follow.h): the callsign it was asked for, and when it may be asked again.
   std::string route_for;
   uint32_t route_due = 0;
-  // The plane picked on the glass, whose route its card shows: asked, and answered.
+  // The aircraft picked on the glass, whose route its card shows: asked, and answered.
   follow::RouteAsk picked_ask;
   uint32_t picked_ask_rev = 0, picked_done_rev = 0;
-  // Routes asked lately, by callsign (none known among them too), so a plane picked again is not asked again.
+  // Routes asked lately, by callsign (none known among them too), so an aircraft picked again is not asked again.
   struct KnownRoute {
     follow::Route route;
     std::string callsign;
     uint32_t at = 0;
   };
   std::vector<KnownRoute> known_routes;
-  // The photo of the plane picked (photos.h): asked, and the API's answers kept lately by hex (none among them too).
+  // The photo of the aircraft picked (photos.h): asked, and the API's answers kept lately by hex (none among them too).
   std::string photo_ask;
   uint32_t photo_ask_rev = 0, photo_done_rev = 0;
   struct KnownPhoto {
@@ -421,7 +422,7 @@ void Skyscope::worker_() {
     uint32_t at = 0;
   };
   std::vector<KnownPhoto> known_photos;
-  // What the screen has seen in range (sightings.h): visits that ended, for the card's log.
+  // What the Skyscope has seen in range (sightings.h): visits that ended, for the card's log.
   std::vector<sightings::Visit> ended;
   auto publish_follower = [&]() {
     std::lock_guard<std::mutex> guard(lock_);
@@ -597,7 +598,7 @@ void Skyscope::worker_() {
     // the screen asleep for weeks leaves them unasked.
     {
       const uint32_t at = millis();
-      for (uint32_t *due : {&feed_due, &airspace_due, &follow_due, &route_due, &job_due, &radar_check_due,
+      for (uint32_t *due : {&feed_due, &airspace_due, &follow_due, &near_due, &route_due, &job_due, &radar_check_due,
                             &radar_step_due})
         ticks::keep_past(*due, at);
       ticks::expire(routes_down_until, at);
@@ -607,7 +608,7 @@ void Skyscope::worker_() {
     bool online, polling, screen_off, updating;
     std::string search;
     bool search_here = false;
-    bool connected, wants_weather = false;
+    bool connected, wants_weather = false, wants_near = false;
     bool new_download = false, stop_download = false, remount = false, clear_tiles = false, format_card = false,
          count_card = false;
     card::Area download;
@@ -639,16 +640,17 @@ void Skyscope::worker_() {
         count_ask = shared_.count_ask;
         count_card = true;
       }
-      // The screen off counts as offline: nobody sees tiles, so none are asked for, and the planes only where the
+      // The screen off counts as offline: nobody sees tiles, so none are asked for, and the aircraft only where the
       // person asked for them meanwhile (asleep.h), for the alerts. So does an update: its download has the network to
-      // itself. A screen running on its radio alone (offline.h) needs no network.
+      // itself. A Skyscope running on its radio alone (offline.h) needs no network.
       const bool radio_only = shared_.offline;
       const bool reachable = (shared_.online || radio_only) && !shared_.updating;
       screen_off = shared_.asleep;
       online = reachable && !screen_off;
       polling = reachable && asleep::polls(shared_.settings, screen_off);
       connected = shared_.online;
-      // Off a network, the settings as the loop shows them: the radio's planes over the card's map or the radar,
+      wants_near = shared_.radio_page;
+      // Off a network, the settings as the loop shows them: the radio's aircraft over the card's map or the radar,
       // nothing to fetch.
       const bool has_card = card_io::mounted();
       if (radio_only != was_offline || has_card != was_card) {
@@ -668,7 +670,7 @@ void Skyscope::worker_() {
       if (shared_.photo_ask_rev != photo_ask_rev) {
         photo_ask = shared_.photo_ask;
         photo_ask_rev = shared_.photo_ask_rev;
-        // A card closed, or another plane picked: the photo held goes at once, as it is no longer shown.
+        // A card closed, or another aircraft picked: the photo held goes at once, as it is no longer shown.
         if (shared_.photo && shared_.photo->hex != photo_ask) {
           shared_.photo.reset();
           shared_.photo_rev++;
@@ -725,7 +727,7 @@ void Skyscope::worker_() {
 #endif
         found = find_here(std::move(found), why, connected, body, agent_, error);
       } else if (connected) found = find_places(search, body, agent_, nominatim_at, error);
-      else error = "The screen is not on a network";
+      else error = "The Skyscope is not on a network";
       if (found.empty() && error.empty()) error = "Nothing found";
       ESP_LOGI(TAG, "Search: %u places found", (unsigned) found.size());
       std::lock_guard<std::mutex> guard(lock_);
@@ -738,7 +740,7 @@ void Skyscope::worker_() {
       std::shared_ptr<weather::Report> report;
       if (!connected) {
         report = std::make_shared<weather::Report>();
-        report->error = "The screen is not on a network";
+        report->error = "The Skyscope is not on a network";
       } else if (!settings.located) {
         report = std::make_shared<weather::Report>();
         report->error = "No place is set";
@@ -914,7 +916,7 @@ void Skyscope::worker_() {
       publish_card();
     }
 
-    // ---- The plane followed: a new one looked for afresh; until it is found, each way of asking for it in turn and
+    // ---- The aircraft followed: a new one looked for afresh; until it is found, each way of asking for it in turn and
     // then again a while later; once found, by its hex whenever the reports around it have not had it for a while.
     if (saved.follow != follow_for ||
         (!saved.follow_hex.empty() && saved.follow_hex != follow_hex_for && saved.follow_hex != follower.hex())) {
@@ -998,6 +1000,57 @@ void Skyscope::worker_() {
       }
     }
 
+    // ---- The radio's page: the aircraft an exchange lists within reach of the place, to set against those the radio
+    // hears (hearing.h). Every 30 s, only while the page is open, with the same waits as every other ask of them.
+    if (wants_near && online && connected && !was_offline && (int32_t) (millis() - near_due) >= 0) {
+      const uint32_t at = millis();
+      Feed exchange = ADSB_LOL;
+      bool free = false;
+      for (const Feed f : follow::lookup_feeds(saved.feed)) {
+        const providers::State &st = providers.state(f);
+        if (!st.blocked || !providers::before(at, st.until)) {
+          exchange = f;
+          free = true;
+          break;
+        }
+      }
+      if (!free) {
+        near_due = at + 5000;  // both exchanges are waiting: soon again
+      } else {
+        space_out();
+        ui::worker_phase = ui::FEED_FETCH;
+        const http::Result r = http::get(feed::url(exchange, saved.lat, saved.lon, hearing::REACH_NM), body,
+                                         MOST_FEED_BYTES, agent_, "application/json");
+        ui::worker_phase = ui::IDLE;
+        exchange_at = millis() | 1;
+        std::vector<feed::Flight> flights;
+        std::string error = r.error;
+        JsonDocument doc;
+        const bool ok =
+            r.status == 200 && feed::parse(reinterpret_cast<const char *>(body.data), body.size, doc, flights, error);
+        body.clear();
+        near_due = millis() + hearing::ASK_EVERY_MS;
+        if (!ok) {
+          providers.failed(exchange, millis(), providers::Answer{r.status, r.retry_after_s, r.rate_reset_s,
+                                                                 r.rate_limit, error});
+          ESP_LOGW(TAG, "The radio's page: %s did not answer (%s)", feed::credit(exchange), error.c_str());
+        } else {
+          std::vector<hearing::Online> near;
+          for (const feed::Flight &f : flights) {
+            const uint32_t address = hearing::address_of(f.hex);
+            if (!address || f.on_ground) continue;
+            const float nm = (float) (geo::meters_between(saved.lat, saved.lon, f.lat, f.lon) / 1852.0);
+            if (nm <= hearing::REACH_NM) near.push_back({address, nm});
+          }
+          std::lock_guard<std::mutex> guard(lock_);
+          shared_.online_near = std::move(near);
+          shared_.online_at = millis() | 1;
+        }
+        std::lock_guard<std::mutex> guard(lock_);
+        shared_.providers = providers;
+      }
+    }
+
     // ---- Its route: asked once for each callsign it flies under, once it is found; again ten minutes after a failure.
     if (follower.known() && !follower.last().callsign.empty() && follower.last().callsign != route_for && online &&
         connected && !was_offline && (int32_t) (millis() - route_due) >= 0) {
@@ -1017,7 +1070,7 @@ void Skyscope::worker_() {
       std::lock_guard<std::mutex> guard(lock_);
       shared_.route = follow::Route{};
     }
-    // ---- The photo of the plane picked, for its card: the API asked (or its answer kept), then the image itself.
+    // ---- The photo of the aircraft picked, for its card: the API asked (or its answer kept), then the image itself.
     if (photo_ask_rev != photo_done_rev && connected && !was_offline) {
       photo_done_rev = photo_ask_rev;
       std::shared_ptr<PhotoImage> image;
@@ -1065,13 +1118,13 @@ void Skyscope::worker_() {
         }
       }
       std::lock_guard<std::mutex> guard(lock_);
-      // Still the plane asked for (another may have been picked meanwhile).
+      // Still the aircraft asked for (another may have been picked meanwhile).
       if (shared_.photo_ask == photo_ask) {
         shared_.photo = std::move(image);
         shared_.photo_rev++;
       }
     }
-    // ---- The route of the plane picked on the glass, for its card: asked once.
+    // ---- The route of the aircraft picked on the glass, for its card: asked once.
     if (picked_ask_rev != picked_done_rev && connected && !was_offline) {
       picked_done_rev = picked_ask_rev;
       follow::Route route;
@@ -1088,11 +1141,11 @@ void Skyscope::worker_() {
       continue;
     }
 
-    // ---- The planes, every refresh_s (an exchange's every sleep_refresh_s with the screen off, asleep.h), or at once
+    // ---- The aircraft, every refresh_s (an exchange's every sleep_refresh_s with the screen off, asleep.h), or at once
     // for a new place or range and for the screen on again, from the first exchange free
     // (providers.h): the preferred one, or while it waits the next in the list.
     providers.set_order(settings.feed, settings.fallback, !settings.receiver_url.empty(), radio_fitted);
-    // The plane followed, wherever a report has it: seen again, by its hex.
+    // The aircraft followed, wherever a report has it: seen again, by its hex.
     auto see_followed = [&](const std::vector<feed::Flight> &flights) {
       if (!follower.known()) return;
       for (const auto &f : flights)
@@ -1102,13 +1155,13 @@ void Skyscope::worker_() {
           return;
         }
     };
-    // Every plane of a report around the place, before the ones not shown are let go: what the screen has seen in its
-    // range (sightings.h), and the alerts that raises. A report around a plane followed is none of the screen's own.
+    // Every aircraft of a report around the place, before the ones not shown are let go: what the Skyscope has seen in its
+    // range (sightings.h), and the alerts that raises. A report around an aircraft followed is none of the Skyscope's own.
     auto sight = [&](const std::vector<feed::Flight> &flights, bool elsewhere) {
       const int64_t unix_s = unix_now();
       if (elsewhere || !unix_s) {
         std::lock_guard<std::mutex> guard(lock_);
-        shared_.alerting = 0;  // none of the screen's own in range is known
+        shared_.alerting = 0;  // none of the Skyscope's own in range is known
         return;
       }
       const time_t t = (time_t) unix_s;
@@ -1153,7 +1206,7 @@ void Skyscope::worker_() {
         // Every exchange it may ask is waiting: until the first is free.
         feed_due = now + wait;
       } else if (source == RADIO) {
-        // The screen's own radio: the planes it heard, straight from memory.
+        // The Skyscope's own radio: the aircraft it heard, straight from memory.
         std::vector<feed::Flight> flights;
         providers::Answer answer;
         bool ok = false;
@@ -1190,7 +1243,7 @@ void Skyscope::worker_() {
           feed_due = done;
         }
       } else {
-        // Following a plane: the planes around it, out to the view's farthest corner from it, as far as the exchanges
+        // Following an aircraft: the aircraft around it, out to the view's farthest corner from it, as far as the exchanges
         // go.
         double ask_lat = settings.lat, ask_lon = settings.lon;
         int ask_nm = radius_nm;
@@ -1212,12 +1265,12 @@ void Skyscope::worker_() {
         std::string error = r.error;
         bool ok = r.status == 200, simulated = false;
         if (ok) {
-          JsonDocument doc;  // one plane at a time (feed.h): a kilobyte or two
-          // As many planes as the largest piece of PSRAM holds, with as much again to spare for their words.
+          JsonDocument doc;  // one aircraft at a time (feed.h): a kilobyte or two
+          // As many aircraft as the largest piece of PSRAM holds, with as much again to spare for their words.
           const size_t room = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) / sizeof(feed::Flight) / 2;
           ok = feed::parse(reinterpret_cast<const char *>(body.data), body.size, doc, flights, error, room, &simulated);
           if (ok && flights.size() == room)
-            ESP_LOGW(TAG, "Only %u planes of the reply kept: no room for more", (unsigned) room);
+            ESP_LOGW(TAG, "Only %u aircraft of the reply kept: no room for more", (unsigned) room);
           if (ok) see_followed(flights);
           if (ok) sight(flights, center.on && follower.known());
           if (ok) overlay::keep_showable(flights, settings, plan.view, KEEP_EXTRA);
@@ -1255,7 +1308,7 @@ void Skyscope::worker_() {
       shared_.providers = providers;
     }
 
-    // ---- Visits over, to the card's log: a file a day, by the screen's local date (sightings.h csv_line).
+    // ---- Visits over, to the card's log: a file a day, by the Skyscope's local date (sightings.h csv_line).
     if (!ended.empty()) {
       if (card_io::mounted()) {
         const bool metric = saved.metric;
@@ -1288,7 +1341,7 @@ void Skyscope::worker_() {
       ended.clear();
     }
 
-    // With the screen off, the planes alone: no airspace, map or radar until it is on again.
+    // With the screen off, the aircraft alone: no airspace, map or radar until it is on again.
     if (!online) {
       vTaskDelay(pdMS_TO_TICKS(250));
       continue;
@@ -1481,7 +1534,7 @@ void Skyscope::worker_() {
     // ---- The test API's benchmark of the tile decoder (POST /api/bench), once the map shown is whole: its tiles
     // drawn again into a frame of its own, each way decode::Options has, from the old way up to all of them, each
     // tile `bench_runs` times after one to warm up (a filter's table built, a decoder's state made), its median kept.
-    // The planes are not asked for meanwhile; between two tiles the other tasks run.
+    // The aircraft are not asked for meanwhile; between two tiles the other tasks run.
     if (bench_rev != bench_seen && pending.empty() && painting_rev == plan_rev) {
       bench_seen = bench_rev;
       {
@@ -1501,7 +1554,7 @@ void Skyscope::worker_() {
       out["jpeg_simd"] = false;
 #endif
       // The tiles' bytes, copied to PSRAM so a cache dropping them meanwhile changes nothing; with no room for one, the
-      // benchmark is told so rather than the screen running out.
+      // benchmark is told so rather than the Skyscope running out.
       struct Sample {
         tiles::Key key;
         uint8_t *data;
@@ -1611,7 +1664,7 @@ void Skyscope::worker_() {
       shared_.bench_result = std::move(text);
     }
 
-    // ---- The map, one tile a turn, so the planes keep coming while it fills.
+    // ---- The map, one tile a turn, so the aircraft keep coming while it fills.
     if (painting_rev != plan_rev) {
       painting_rev = plan_rev;
       // The frame just drawn is kept if it is whole; the frame wanted, if it is the one kept, comes back at once, with
@@ -1893,7 +1946,7 @@ void Skyscope::worker_() {
 
     // ---- The next step's frame, drawn ahead (follow.h next_center): once the map shown is whole, a tile a turn, on
     // this core alone and with no lock on the glass's frame, so nothing the glass does waits for it. Only the one view
-    // the plane is flying into, a minute or so ahead, so no tile is fetched that would not soon be looked at.
+    // the aircraft is flying into, a minute or so ahead, so no tile is fetched that would not soon be looked at.
     if (pending.empty() && online && !ahead.keys.empty() && painting_rev == plan_rev) {
       if (ahead_fresh) {
         ahead_fresh = false;

@@ -1,6 +1,6 @@
 #pragma once
 // Where things are on the glass: Web Mercator pixels, 256 to a tile at zoom 0, as every web map counts them. A View is
-// a middle, a zoom that need not be whole and the size of the frame; everything drawn (map tiles, planes, the scope)
+// a middle, a zoom that need not be whole and the size of the frame; everything drawn (map tiles, aircraft, the scope)
 // goes through the same View, so it all lines up.
 #include <algorithm>
 #include <cmath>
@@ -60,9 +60,9 @@ inline const char *compass_point(double bearing) {
   return POINTS[i % 8];
 }
 
-// Where to look for a plane from a spot on the ground: which way, how high above the horizon and how far; and, for one
-// moving, how near it comes and when. The ground is taken at sea level, as the planes' altitudes are, and the earth's
-// curve is allowed for (a plane at 35,000 ft 150 NM away is below the horizon).
+// Where to look for an aircraft from a spot on the ground: which way, how high above the horizon and how far; and, for one
+// moving, how near it comes and when. The ground is taken at sea level, as the aircraft's altitudes are, and the earth's
+// curve is allowed for (an aircraft at 35,000 ft 150 NM away is below the horizon).
 struct Sight {
   double bearing = 0;    // degrees from true north
   double elevation = 0;  // degrees above the horizon; below 0 behind it
@@ -81,7 +81,7 @@ inline Sight sight(double lat, double lon, double plane_lat, double plane_lon, d
   const double rise = height_m - s.meters * s.meters / (2 * EARTH_METERS);
   s.elevation = s.meters < 1 ? 90.0 : degrees(std::atan2(rise, s.meters));
   if (moving && speed_mps > 0) {
-    // On a flat map around the spot: near enough for any plane that can be seen.
+    // On a flat map around the spot: near enough for any aircraft that can be seen.
     const double x = s.meters * std::sin(radians(s.bearing)), y = s.meters * std::cos(radians(s.bearing));
     const double vx = speed_mps * std::sin(radians(track)), vy = speed_mps * std::cos(radians(track));
     const double t = -(x * vx + y * vy) / (vx * vx + vy * vy);

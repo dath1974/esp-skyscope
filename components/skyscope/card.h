@@ -1,5 +1,5 @@
 #pragma once
-// The map card: an SD card in the board's slot, where the screen keeps every map tile it fetches, so a map seen once
+// The map card: an SD card in the board's slot, where the Skyscope keeps every map tile it fetches, so a map seen once
 // comes back without the network (after a restart too), and where it downloads an area of the FAA's charts or the
 // USGS topographic map ahead of time, for a slow network or none. What goes where on the card, how long a tile is
 // good for, and which tiles an area takes are worked out here, with no card or network, so the tests run on a PC;
@@ -29,7 +29,7 @@ constexpr uint32_t DAY_S = 86400;
 // leaves at most this one file, written over by the next.
 inline std::string temp_path(const char *root = ROOT) { return std::string(root) + "/tiles/write.tmp"; }
 // Tiles being cleared: the folder of tiles is moved in here at once (a rename), and its files deleted a few at a time
-// as the screen has time, across restarts too.
+// as the Skyscope has time, across restarts too.
 inline std::string trash_path(const char *root = ROOT) { return std::string(root) + "/trash"; }
 inline std::string trash_name(uint32_t n, const char *root = ROOT) {
   char text[16];
@@ -37,7 +37,7 @@ inline std::string trash_name(uint32_t n, const char *root = ROOT) {
   return trash_path(root) + text;
 }
 
-// Whether a tile is kept on the card: a map's own tiles and its layer of names, from the servers the screen knows. Not
+// Whether a tile is kept on the card: a map's own tiles and its layer of names, from the servers the Skyscope knows. Not
 // the weather radar's (its scans go old in minutes), nor a custom server's (its address can change under the same
 // squares).
 inline bool cacheable(const tiles::Key &k) {
@@ -84,7 +84,7 @@ inline std::vector<std::string> folders(const tiles::Key &k, const char *root = 
 }
 
 // What a tile's file says of it before its bytes: when it was fetched and until when it is good (Unix seconds, 0
-// when the screen's clock was not set yet), and whether the server had no tile there (outside a chart's country).
+// when the Skyscope's clock was not set yet), and whether the server had no tile there (outside a chart's country).
 struct Header {
   uint32_t fetched = 0, expires = 0;
   bool empty = false;
@@ -208,7 +208,7 @@ inline bool plan(const Area &a, Plan &out, std::string &error) {
 inline uint32_t tile_bytes(uint8_t style) { return style == tiles::SRC_TOPO ? 24 * 1024 : 40 * 1024; }
 inline uint64_t estimate_bytes(const Plan &p) { return (uint64_t) p.total * tile_bytes(p.area.style); }
 // The card's clusters (its blocks), where it is not known yet: what FAT32 cards of 8 to 32 GB come formatted with,
-// and what the screen formats with (card.cpp).
+// and what the Skyscope formats with (card.cpp).
 constexpr uint32_t CLUSTER_GUESS = 32 * 1024;
 // About how much of the card an area takes: every file fills whole clusters, so each tile (its bytes and its header)
 // takes on average half a cluster more than it is, the sizes of tiles being spread wider than a cluster.
@@ -342,8 +342,8 @@ inline std::string count_words(uint64_t n) {
   return out;
 }
 
-// What the screen keeps on the card, counted file by file (card.cpp walks it a few files at a time): each map's
-// tiles (its names with it) and the log of the planes seen, by what they take of the card, in whole clusters.
+// What the Skyscope keeps on the card, counted file by file (card.cpp walks it a few files at a time): each map's
+// tiles (its names with it) and the log of the aircraft seen, by what they take of the card, in whole clusters.
 constexpr int STYLES = tiles::SRC_CUSTOM + 1;
 struct Tally {
   uint32_t tiles[STYLES] = {};
@@ -414,7 +414,7 @@ inline std::vector<MapShare> by_map(const Tally &t) {
   return out;
 }
 
-// The card's space in four: the screen's tiles, its log, everything else (other files, and FAT's own tables), and
+// The card's space in four: the Skyscope's tiles, its log, everything else (other files, and FAT's own tables), and
 // what is free. A count from before files went makes no share larger than what is used.
 struct Space {
   uint64_t tiles = 0, log = 0, other = 0, free = 0;

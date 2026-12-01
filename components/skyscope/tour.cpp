@@ -1,11 +1,11 @@
 // The tour on the glass (tour.h): a card over the map that asks for one touch at a time, says what the touch did, and
-// goes on. It begins by itself the first time a new screen shows its map (a network joined, a place set), and again
+// goes on. It begins by itself the first time a new Skyscope shows its map (a network joined, a place set), and again
 // whenever the menu's About group or the web page asks for it; settings_.tour says it is still to be shown.
 //
 // The card is small and sits high on the glass, clear of the edges the touches start from, and it takes no touch but
 // on its two keys: a finger on its words reaches the map under it. While a page covers the glass (the menu, the
 // weather, the day's tally) the card is hidden, and comes back when the page is closed. It is built again for every
-// step, and whenever the screen's colors change (a swipe to the radar is one of its steps).
+// step, and whenever the Skyscope's colors change (a swipe to the radar is one of its steps).
 #include "skyscope.h"
 
 #include "colors.h"
@@ -48,13 +48,13 @@ void Skyscope::tour_tick_(uint32_t now) {
   tour_looked_at_ = now;
   if (!tour_) {
     // It begins over the map alone: the screen on its network with a place to watch, and nothing else open.
-    if (!can_pinch_() || previewing_ || swiping_ || wx_ || today_) return;
+    if (!can_pinch_() || previewing_ || swiping_ || wx_ || today_ || radio_page_) return;
     open_tour_();
     return;
   }
   if (tour_guide_.look(tour_seen_(), now)) show_tour_();
-  // Out of the way of a page over the glass, and of the screen saying it is joining a network or updating.
-  set_hidden(tour_, menu_ || wx_ || today_ || !lv_obj_has_flag(setup_, LV_OBJ_FLAG_HIDDEN));
+  // Out of the way of a page over the glass, and of the Skyscope saying it is joining a network or updating.
+  set_hidden(tour_, menu_ || wx_ || today_ || radio_page_ || !lv_obj_has_flag(setup_, LV_OBJ_FLAG_HIDDEN));
 }
 
 void Skyscope::open_tour_() {
@@ -77,7 +77,7 @@ void Skyscope::show_tour_() {
   tour_ = plain(lv_screen_active());
   lv_obj_set_size(tour_, std::min(glass::page_width(ui::shape, ui::mm(1.5f)), ui::mm(58)), LV_SIZE_CONTENT);
   lv_obj_set_style_bg_color(tour_, lv_color_hex(c.card), 0);
-  lv_obj_set_style_bg_opa(tour_, (lv_opa_t) 244, 0);  // nearly solid, as a plane's card: a chart shows through less
+  lv_obj_set_style_bg_opa(tour_, (lv_opa_t) 244, 0);  // nearly solid, as an aircraft card: a chart shows through less
   lv_obj_set_style_border_color(tour_, lv_color_hex(c.accent), 0);
   lv_obj_set_style_border_width(tour_, std::max(1, ui::px(1.5f)), 0);
   lv_obj_set_style_radius(tour_, ui::mm(1.6f), 0);
@@ -142,7 +142,7 @@ void Skyscope::show_tour_() {
       else self->show_tour_();
     });
   }, LV_EVENT_CLICKED, this);
-  set_hidden(tour_, menu_ || wx_ || today_ || !lv_obj_has_flag(setup_, LV_OBJ_FLAG_HIDDEN));
+  set_hidden(tour_, menu_ || wx_ || today_ || radio_page_ || !lv_obj_has_flag(setup_, LV_OBJ_FLAG_HIDDEN));
   ESP_LOGD(TAG, "Step %s%s", tour::NAMES[step], done ? ", done" : "");
 }
 

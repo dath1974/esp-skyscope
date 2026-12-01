@@ -1,7 +1,7 @@
 #pragma once
 // Two fingers on the map (preview.cpp): spread or pinched they zoom, moved together they pan, as on a phone's map. The
 // place under the fingers stays under them. Nothing is downloaded while they move: what the glass showed when they
-// landed (the map and its planes) is drawn larger, smaller or shifted as the new view would show it (transform(),
+// landed (the map and its aircraft) is drawn larger, smaller or shifted as the new view would show it (transform(),
 // stretch()), and the new view is planned only once the fingers have been still for a while.
 #include <algorithm>
 #include <cmath>

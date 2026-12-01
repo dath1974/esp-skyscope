@@ -3,8 +3,8 @@
 # that it updates over Wi-Fi, from a build of your own (esphome run) or from the project's releases, which its web page
 # offers when a new one is out.
 #
-# First start: the screen opens a Wi-Fi network named after it ("Skyscope ...") and shows how to join it. Join it with
-# a phone, choose your own network on the page that opens, and the screen joins that network. Then open the address it
+# First start: the Skyscope opens a Wi-Fi network named after it ("Skyscope ...") and shows how to join it. Join it with
+# a phone, choose your own network on the page that opens, and the Skyscope joins that network. Then open the address it
 # shows in a browser and set the place to watch. Everything after that is set on that page.
 substitutions:
   name: skyscope
@@ -23,7 +23,7 @@ substitutions:
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
-  # Each screen gets its own name (skyscope-1a2b3c), so two on one network do not clash.
+  # Each Skyscope gets its own name (skyscope-1a2b3c), so two on one network do not clash.
   name_add_mac_suffix: true
   # A build of each board of its own, so building one does not throw away the other's.
   build_path: build/skyscope-${board}
@@ -38,14 +38,14 @@ external_components:
 
 packages:
   board: !include boards/${board}.yaml
-  # Home Assistant (ESPHome's API): sensors of the planes, each alert, and the screen on or off. Remove this line for
+  # Home Assistant (ESPHome's API): sensors of the aircraft, each alert, and the screen on or off. Remove this line for
   # a firmware without it.
   home_assistant: !include home-assistant.yaml
 
 logger:
   level: INFO
 
-# No network is written in here: the screen is told one over its own Wi-Fi network (captive portal) or over USB
+# No network is written in here: the Skyscope is told one over its own Wi-Fi network (captive portal) or over USB
 # (Improv, from ESPHome Web), and keeps it.
 wifi:
   ap:
@@ -60,7 +60,7 @@ improv_serial:
 ota:
   - platform: esphome
     id: ota_esphome
-  # Firmware downloaded by the screen itself, into the half of the flash it is not running from.
+  # Firmware downloaded by the Skyscope itself, into the half of the flash it is not running from.
   - platform: http_request
     id: ota_web
 
@@ -77,7 +77,7 @@ update:
     source: ${releases}/${board}/manifest.json
     update_interval: 6h
 
-# The time of day, for bedtime. The time zone is a setting on the screen's web page; UTC0 here only builds the time
+# The time of day, for bedtime. The time zone is a setting on the Skyscope's web page; UTC0 here only builds the time
 # zone support in (and keeps the build machine's own zone out of the firmware).
 time:
   - platform: sntp
@@ -85,7 +85,7 @@ time:
     timezone: UTC0
 
 skyscope:
-  id: skyscope_screen
+  id: skyscope_device
   setup_network: "Skyscope Setup"
   time_id: sntp_clock
   update_id: firmware

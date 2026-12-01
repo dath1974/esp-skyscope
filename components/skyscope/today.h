@@ -1,5 +1,5 @@
 #pragma once
-// The day's tally in words, for its page on the glass (todaypage.cpp): what the screen has seen in its range since
+// The day's tally in words, for its page on the glass (todaypage.cpp): what the Skyscope has seen in its range since
 // midnight (sightings.h), as the web page's Today in range tells it. Plain C++, so the tests read it on a PC.
 #include <algorithm>
 #include <cmath>
@@ -33,11 +33,11 @@ inline std::string count(uint32_t n, const char *one, const char *many) {
   return std::to_string(n) + " " + (n == 1 ? one : many);
 }
 
-// The day in a line, for under the title: "42 planes today, 5 in range now".
+// The day in a line, for under the title: "42 aircraft today, 5 in range now".
 inline std::string summary(const sightings::Book &book) {
   const sightings::Day &d = book.today();
   if (!d.date) return "Nothing seen yet: the day's count starts once the clock is set";
-  return count(d.planes, "plane", "planes") + " today, " + std::to_string(book.in_range()) + " in range now";
+  return count(d.planes, "aircraft", "aircraft") + " today, " + std::to_string(book.in_range()) + " in range now";
 }
 
 // A date as the page writes it: 20261110 as "Nov 10".
@@ -49,7 +49,7 @@ inline std::string day_name(uint32_t date) {
   return std::string(MONTHS[month - 1]) + " " + std::to_string(date % 100);
 }
 
-// The hour of the day with the most planes first seen in it, -1 while there are none; and that most.
+// The hour of the day with the most aircraft first seen in it, -1 while there are none; and that most.
 inline int busiest_hour(const sightings::Day &d) {
   int best = -1;
   for (int h = 0; h < 24; ++h)
@@ -57,11 +57,11 @@ inline int busiest_hour(const sightings::Day &d) {
   return best;
 }
 
-// The day's three numbers: the planes seen, those in range now, and the most at once. None before the clock is set.
+// The day's three numbers: the aircraft seen, those in range now, and the most at once. None before the clock is set.
 inline std::vector<Stat> stats(const sightings::Book &book) {
   const sightings::Day &d = book.today();
   if (!d.date) return {};
-  return {{std::to_string(d.planes), d.planes == 1 ? "plane today" : "planes today"},
+  return {{std::to_string(d.planes), "aircraft today"},
           {std::to_string(book.in_range()), "in range now"},
           {std::to_string(d.busiest), "most at once"}};
 }
@@ -82,7 +82,7 @@ inline std::vector<Line> lines(const sightings::Book &book, bool metric) {
     }
     out.push_back({QUIET, line});
     if (d.watched || d.emergencies)
-      out.push_back({PLAIN, count(d.watched, "watched plane", "watched planes") + ", " +
+      out.push_back({PLAIN, count(d.watched, "watched aircraft", "watched aircraft") + ", " +
                                 count(d.emergencies, "emergency", "emergencies")});
   }
   auto record = [&](const char *label, const sightings::Record &r, const char *format, double amount,
@@ -115,7 +115,7 @@ inline std::vector<Line> lines(const sightings::Book &book, bool metric) {
     uint32_t most = 1;
     for (size_t i = 0; i + 1 < days.size(); ++i) most = std::max<uint32_t>(most, days[i].planes);
     for (size_t i = days.size() - 1; i-- > 0;)
-      out.push_back({QUIET, day_name(days[i].date) + "  " + count(days[i].planes, "plane", "planes"), "",
+      out.push_back({QUIET, day_name(days[i].date) + "  " + count(days[i].planes, "aircraft", "aircraft"), "",
                      day_name(days[i].date), std::to_string(days[i].planes), (float) days[i].planes / most});
   }
   return out;

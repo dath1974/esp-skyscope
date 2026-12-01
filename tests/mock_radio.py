@@ -1,14 +1,14 @@
-"""What a radio at 1090 MHz would hear from made-up planes: each plane's ADS-B messages (extended squitters, DF17) and
-its identity replies (DF5), written in hex as receivers log them. A test hands them to a screen with a radio
+"""What a radio at 1090 MHz would hear from made-up aircraft: each aircraft's ADS-B messages (extended squitters, DF17) and
+its identity replies (DF5), written in hex as receivers log them. A test hands them to a Skyscope with a radio
 (POST /api/test {"radio": [...]}, radio.h hear), which reads them as it reads what its stick hears, so a picture of
-the glass can show the radio's planes without a real sky (tools/screenshots.py).
+the glass can show the radio's aircraft without a real sky (tools/screenshots.py).
 
-The planes are those of tests/mock_feed.py and tools/screenshots.py, as an exchange reports them ("hex", "flight",
+The aircraft are those of tests/mock_feed.py and tools/screenshots.py, as an exchange reports them ("hex", "flight",
 "lat", "lon", "alt_baro", "gs", "track", "baro_rate", "squawk", "category"). Field layouts and the CPR arithmetic are
-ICAO Doc 9871's, as set out in "The 1090 Megahertz Riddle" (Junzi Sun), and as the screen reads them (adsb.h).
+ICAO Doc 9871's, as set out in "The 1090 Megahertz Riddle" (Junzi Sun), and as the Skyscope reads them (adsb.h).
 
-    python3 tests/mock_radio.py <file>   writes a few planes' messages, one a line after the plane's fields, for the
-                                         host tests to read with the screen's own decoder (tests/run.sh)
+    python3 tests/mock_radio.py <file>   writes a few aircraft's messages, one a line after the aircraft's fields, for the
+                                         host tests to read with the Skyscope's own decoder (tests/run.sh)
 
 Python's standard library only.
 """
@@ -149,11 +149,11 @@ def emergency(address: int, squawk: str) -> str:
     return squitter(address, me)
 
 
-# ---------------------------------------------------------------- planes
+# ---------------------------------------------------------------- aircraft
 
 
 def messages(plane: dict, odd: bool) -> list:
-    """What a plane sends in a second or so, as an exchange reports it: its identity, a position (even or odd), its
+    """What an aircraft sends in a second or so, as an exchange reports it: its identity, a position (even or odd), its
     velocity, and its squawk; an emergency besides when it squawks one."""
     address = int(plane["hex"].lstrip("~"), 16)
     out = []
@@ -173,11 +173,11 @@ def messages(plane: dict, odd: bool) -> list:
 
 
 def heard(planes: list, odd: bool) -> list:
-    """Every plane's messages for one second: even positions one second, odd the next, so a pair comes in two."""
+    """Every aircraft's messages for one second: even positions one second, odd the next, so a pair comes in two."""
     return [m for p in planes for m in messages(p, odd)]
 
 
-# Planes for the host tests (test_host.cpp reads them back): north, south, east and west of the place, either side of
+# Aircraft for the host tests (test_host.cpp reads them back): north, south, east and west of the place, either side of
 # the date line's longitude zones and the equator's, climbing, descending and in an emergency.
 SAMPLES = [
     {"hex": "a1b2c3", "flight": "DAL1234 ", "lat": 40.7012, "lon": -73.6511, "alt_baro": 12500, "gs": 280, "track": 45.0,

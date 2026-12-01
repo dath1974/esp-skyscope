@@ -1,6 +1,6 @@
 #pragma once
-// The aircraft around the screen, straight from a public ADS-B exchange: adsb.lol or adsb.fi, which both answer in
-// readsb's JSON (an `ac` or `aircraft` list of planes with `hex`, `flight`, `lat`, `lon`, `alt_baro`, `gs`, `track`
+// The aircraft around the Skyscope, straight from a public ADS-B exchange: adsb.lol or adsb.fi, which both answer in
+// readsb's JSON (an `ac` or `aircraft` list of aircraft with `hex`, `flight`, `lat`, `lon`, `alt_baro`, `gs`, `track`
 // ...). Nothing here touches the network: http.cpp fetches the text, parse() reads it, so the tests run on a PC.
 #include <ArduinoJson.h>
 
@@ -19,7 +19,7 @@
 namespace sky::feed {
 
 struct Flight {
-  std::string hex;           // the transponder's ICAO address, lower case: the plane's id
+  std::string hex;           // the transponder's ICAO address, lower case: the aircraft's id
   std::string callsign;      // trimmed
   std::string registration;
   std::string type;          // ICAO type designator, B738
@@ -38,21 +38,21 @@ struct Flight {
   bool has_climb = false;
   int climb = 0;             // feet a minute
   bool emergency = false;
-  bool estimated = false;    // no report: where a plane followed and out of reach is likely to be (follow.h)
+  bool estimated = false;    // no report: where an aircraft followed and out of reach is likely to be (follow.h)
 };
 
-// A plane known only by an address the exchange made up, not its transponder's: readsb writes it with a `~` in front.
-// Most are TIS-B in the United States, a plane without ADS-B that the FAA's radar sees and broadcasts by a track number
-// of its own; such a plane sends no callsign, and its "address" names no aircraft (no photo, nothing to follow).
+// An aircraft known only by an address the exchange made up, not its transponder's: readsb writes it with a `~` in front.
+// Most are TIS-B in the United States, an aircraft without ADS-B that the FAA's radar sees and broadcasts by a track number
+// of its own; such an aircraft sends no callsign, and its "address" names no aircraft (no photo, nothing to follow).
 inline bool made_up_address(const Flight &f) { return !f.hex.empty() && f.hex[0] == '~'; }
 
-// The URL of `feed` for planes within `radius_nm` of a place. Every one of them caps the radius at FEED_REACH_NM.
+// The URL of `feed` for aircraft within `radius_nm` of a place. Every one of them caps the radius at FEED_REACH_NM.
 inline std::string url(Feed feed, double lat, double lon, int radius_nm, const std::string &receiver = "") {
   radius_nm = std::max(1, std::min(FEED_REACH_NM, radius_nm));
   char out[160];
   switch (feed) {
     case RECEIVER: {
-      // A receiver lists every plane it hears; one with an API of its own may take the place and range.
+      // A receiver lists every aircraft it hears; one with an API of its own may take the place and range.
       std::string u = receiver;
       auto put = [&u](const char *key, const std::string &value) {
         for (size_t at; (at = u.find(key)) != std::string::npos;) u.replace(at, std::strlen(key), value);
@@ -68,13 +68,13 @@ inline std::string url(Feed feed, double lat, double lon, int radius_nm, const s
       std::snprintf(out, sizeof(out), "https://opendata.adsb.fi/api/v2/lat/%.4f/lon/%.4f/dist/%d", lat, lon, radius_nm);
       break;
     case RADIO:
-      return "";  // the screen's own: no address
+      return "";  // the Skyscope's own: no address
     default:
       std::snprintf(out, sizeof(out), "https://api.adsb.lol/v2/point/%.4f/%.4f/%d", lat, lon, radius_nm);
   }
   return out;
 }
-// A reply that says its planes are made up (`"simulated": true`, as the tests' mock and the screenshots' sky answer
+// A reply that says its aircraft are made up (`"simulated": true`, as the tests' mock and the screenshots' sky answer
 // in place of a receiver or an exchange), or a radio handed made-up messages by a test (radio.h hear), is credited as
 // such, so a picture of the glass never passes them off as real.
 inline const char *credit(Feed feed, bool simulated = false) {
@@ -130,10 +130,10 @@ inline std::string countdown(uint32_t at, uint32_t now) {
   return out;
 }
 
-// A plane whose position is older than this is left out: the exchange still lists it for a while after it was heard.
+// An aircraft whose position is older than this is left out: the exchange still lists it for a while after it was heard.
 constexpr double STALE_POSITION_S = 60;
 
-// The fields read of a plane, so one with fifty fields costs the memory of the ones we draw.
+// The fields read of an aircraft, so one with fifty fields costs the memory of the ones we draw.
 constexpr const char *FIELDS[] = {"hex",       "flight",    "r",      "t",        "desc", "ownOp", "alt_baro", "gs",
                                   "track",     "true_heading", "baro_rate", "geom_rate", "squawk", "category",
                                   "lat",       "lon",       "seen_pos", "emergency"};
@@ -150,7 +150,7 @@ inline JsonDocument message_filter() {
 }
 
 namespace scan {
-// A JSON value's extent, without reading it: what the reply is cut into before each plane is read on its own.
+// A JSON value's extent, without reading it: what the reply is cut into before each aircraft is read on its own.
 inline const char *space(const char *p, const char *end) {
   while (p < end && (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t')) ++p;
   return p;
@@ -187,7 +187,7 @@ inline const char *value(const char *p, const char *end) {
 }
 }  // namespace scan
 
-// One plane of a reply, or false when it is not one to show (no address, no place, a place too old or off the earth).
+// One aircraft of a reply, or false when it is not one to show (no address, no place, a place too old or off the earth).
 inline bool flight_of(JsonObjectConst p, Flight &f) {
   if (!p["lat"].template is<double>() || !p["lon"].template is<double>()) return false;
   if ((p["seen_pos"] | 0.0) > STALE_POSITION_S) return false;
@@ -224,12 +224,12 @@ inline bool flight_of(JsonObjectConst p, Flight &f) {
   return true;
 }
 
-// The planes of a reply, or false with `error` set when it is not one. Each plane is read on its own into `doc`: read
-// whole, ArduinoJson looks through every string it holds for each new one, and a list of a thousand planes took
+// The aircraft of a reply, or false with `error` set when it is not one. Each aircraft is read on its own into `doc`: read
+// whole, ArduinoJson looks through every string it holds for each new one, and a list of a thousand aircraft took
 // seconds (4500 took over a minute, and then ran out of the slots a document has on a 32-bit chip). At most `most`
-// planes are kept, the first in the list: room for them all is taken at once, counted first, as a list grown a plane
-// at a time asked for twice its size in one piece (some 2 MB for 4500) with the old one still held, and a screen with
-// no piece that large stopped. `simulated`, if given, says whether the reply calls its planes made up
+// aircraft are kept, the first in the list: room for them all is taken at once, counted first, as a list grown an aircraft
+// at a time asked for twice its size in one piece (some 2 MB for 4500) with the old one still held, and a Skyscope with
+// no piece that large stopped. `simulated`, if given, says whether the reply calls its aircraft made up
 // (`"simulated": true`).
 template<typename Doc>
 bool parse(const char *text, size_t length, Doc &doc, std::vector<Flight> &out, std::string &error,
@@ -287,7 +287,7 @@ bool parse(const char *text, size_t length, Doc &doc, std::vector<Flight> &out, 
   for (p = scan::space(list + 1, list_end); p < list_end && *p != ']' && out.size() < most;) {
     const char *item_end = scan::value(p, list_end);
     if (!item_end) return broken(nullptr);
-    if (*p == '{') {  // anything else in the list is no plane
+    if (*p == '{') {  // anything else in the list is no aircraft
       const DeserializationError e = deserializeJson(doc, p, item_end - p, DeserializationOption::Filter(keep));
       if (e) {
         error = std::string("JSON: ") + e.c_str();

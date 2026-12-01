@@ -9,10 +9,10 @@ namespace sky::firmware {
 // As ESPHome's update::UpdateState.
 enum State { UNKNOWN, NO_UPDATE, AVAILABLE, INSTALLING };
 
-constexpr const char *INSTALL_FAILED = "The install failed; the screen keeps the firmware it has.";
+constexpr const char *INSTALL_FAILED = "The install failed; the Skyscope keeps the firmware it has.";
 constexpr const char *SERVER_FAILED = "The update server could not be read.";
 
-// The firmware line of the screen's own menu, and how it is colored.
+// The firmware line of the Skyscope's own menu, and how it is colored.
 enum Tone { QUIET, GOOD_NEWS, BAD_NEWS };
 struct Line {
   std::string text;
@@ -31,13 +31,13 @@ inline Line menu_line(bool checking, bool known, bool available, bool installing
 }
 
 struct Tracker {
-  bool updating = false;  // asked to install, until the screen restarts or the install fails
+  bool updating = false;  // asked to install, until the Skyscope restarts or the install fails
   bool flashing = false;  // the entity has said it is installing
   bool uploading = false;  // firmware sent from a computer (esphome run or upload) is coming in
   std::string error;      // for the page, "" for none
   State failed_in = UNKNOWN;  // what the entity said as the last install failed
 
-  // An install asked for: the page's word goes, and the screen says it is updating.
+  // An install asked for: the page's word goes, and the Skyscope says it is updating.
   bool start(State state) {
     if (updating || state != AVAILABLE) return false;
     updating = true;
@@ -47,7 +47,7 @@ struct Tracker {
   }
 
   // What the entity says now. An install that began and is no longer installing failed (a good one restarts the
-  // screen before saying anything else); a failed check is said until a check works. A failed install's word stays
+  // Skyscope before saying anything else); a failed check is said until a check works. A failed install's word stays
   // until the next install starts, or until a check finds nothing to install. True when an install has just failed.
   bool seen(State state, bool check_failed) {
     const bool installing = state == INSTALLING;
@@ -65,9 +65,9 @@ struct Tracker {
     return false;
   }
 
-  // Firmware sent from a computer, which holds the loop until it is all in: the screen says it is updating from its
-  // first byte, unless an install of its own already says so. True when the screen should say so now. One that fails
-  // or is broken off leaves the screen as it was; a good one restarts it.
+  // Firmware sent from a computer, which holds the loop until it is all in: the Skyscope says it is updating from its
+  // first byte, unless an install of its own already says so. True when the Skyscope should say so now. One that fails
+  // or is broken off leaves the Skyscope as it was; a good one restarts it.
   bool upload_started() {
     if (updating || uploading) return false;
     uploading = true;
@@ -75,7 +75,7 @@ struct Tracker {
   }
   void upload_ended() { uploading = false; }
 
-  // New firmware on its way in, either way: the screen says so and asks for nothing else.
+  // New firmware on its way in, either way: the Skyscope says so and asks for nothing else.
   bool busy() const { return updating || uploading; }
 };
 }  // namespace sky::firmware

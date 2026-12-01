@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "colors.h"
+#include "hearing.h"
 #include "schedule.h"
 
 namespace sky {
@@ -38,14 +39,14 @@ inline constexpr Names<9> MAP_STYLES{
 enum Theme : uint8_t { DARK, LIGHT };
 inline constexpr Names<2> THEMES{{"dark", "light"}};
 // The public exchanges, a receiver of one's own (readsb, tar1090, dump1090: its aircraft.json at receiver_url), and the
-// screen's own radio (radio.h), where it has one.
+// Skyscope's own radio (radio.h), where it has one.
 enum Feed : uint8_t { ADSB_LOL, ADSB_FI, RECEIVER, RADIO };
 inline constexpr Names<4> FEEDS{{"adsb_lol", "adsb_fi", "receiver", "radio"}};
-// Whether this screen has a radio of its own (the `radio:` of its YAML), set once as it starts. Without one the radio
+// Whether this Skyscope has a radio of its own (the `radio:` of its YAML), set once as it starts. Without one the radio
 // is never asked, even preferred, as a receiver without an address is not: the menu skips it, and the others stand in
 // where falling back is allowed.
 inline bool radio_fitted = false;
-// Whether this screen has a speaker of its own (the `speaker:` of its YAML), set once as it starts. Without one the
+// Whether this Skyscope has a speaker of its own (the `speaker:` of its YAML), set once as it starts. Without one the
 // sound settings are kept but never shown: the menu and the web page leave them out.
 inline bool speaker_fitted = false;
 // The radar's phosphors offered by name (colors.h PHOSPHORS), by their glow; any other color may be chosen too.
@@ -59,8 +60,8 @@ inline constexpr Names<6> LABELS{{"auto", "none", "callsign", "altitude", "full"
 inline constexpr Names<6> WATCH_COLORS{{"red", "orange", "amber", "green", "blue", "purple"}};
 
 inline constexpr int RANGES_NM[] = {2, 3, 5, 8, 10, 15, 20, 30, 40, 60, 80, 120, 160, 250};
-// The range goes out to a good part of the world, for following a plane across an ocean (follow.h); the exchanges
-// answer for 250 NM around a point at most, so planes come from that far around the place, or around the plane
+// The range goes out to a good part of the world, for following an aircraft across an ocean (follow.h); the exchanges
+// answer for 250 NM around a point at most, so aircraft come from that far around the place, or around the aircraft
 // followed.
 constexpr int MIN_RANGE_NM = 1, MAX_RANGE_NM = 5000, FEED_REACH_NM = 250;
 constexpr int ALTITUDE_CEILING = 60000;
@@ -76,18 +77,18 @@ struct Settings {
   bool located = false;
   double lat = 0, lon = 0;
   int range_nm = 20;
-  // The map under the planes.
+  // The map under the aircraft.
   std::string place;       // what the place was found as, an airport's code in capitals ("KJFK"), else a short name
   MapStyle map = STREETS;  // a plain light map to start with: Esri's light gray canvas, by `theme`
   std::string custom_url;  // {z} {x} {y} template, PNG or JPEG
-  Theme theme = LIGHT;     // the map's variant or night rendering, and the screen's own colors
+  Theme theme = LIGHT;     // the map's variant or night rendering, and the Skyscope's own colors
   int map_brightness = 100;  // percent of a map's light kept, in either appearance
   int tile_scale = 0;      // 1 or 2 screen pixels per tile pixel; 0 the board's default
   bool rings = true;       // range rings and a compass rose over any map, the scope on `radar`
   bool place_names = true; // a map's layer of place names over it, where it has one (Esri's gray maps and imagery)
   bool airspace = false;   // the FAA's Class B, C and D airspace and runways over any map (airspace.h), United States
   uint32_t tint = GREEN;    // the radar's phosphor, by its glow: as JSON its name (colors.h PHOSPHORS) or "#rrggbb"
-  // The radar's scope: its glow, bearing lines, range rings and rose. Off, the radar is the planes and the airspace
+  // The radar's scope: its glow, bearing lines, range rings and rose. Off, the radar is the aircraft and the airspace
   // alone on the dark ground, in its phosphor, as a controller's bare map.
   bool scope = true;
   bool sweep = true;       // the radar's beam turns, around the scope's rose
@@ -108,19 +109,19 @@ struct Settings {
   bool by_altitude = true;
   bool glide = true;
   int track_s = 60;
-  // A photo of the plane picked on its card, from Planespotters.net (photos.h), with its photographer and a QR code
+  // A photo of the aircraft picked on its card, from Planespotters.net (photos.h), with its photographer and a QR code
   // to its page.
   bool photos = true;
   std::vector<Watch> watch;
-  // The plane followed (follow.h), as it was asked for: a registration (N12345, G-EUPT), a callsign (BAW286), a flight
+  // The aircraft followed (follow.h), as it was asked for: a registration (N12345, G-EUPT), a callsign (BAW286), a flight
   // number (BA286) or an ICAO hex; "" for none. follow_hex is its transponder's address once found, kept so a restart
-  // over an ocean still knows which plane it is.
+  // over an ocean still knows which aircraft it is.
   std::string follow, follow_hex;
-  // The followed plane's own label, whatever the others' are: a controller's data block unless chosen otherwise.
+  // The followed aircraft's own label, whatever the others' are: a controller's data block unless chosen otherwise.
   LabelKind follow_label = LABEL_SCOPE;
-  // Minutes of the followed plane's track, 0 for its whole flight since it was found.
+  // Minutes of the followed aircraft's track, 0 for its whole flight since it was found.
   int follow_track_min = 0;
-  // The range the screen had before following a plane first changed it (to the plane's own, follow.h plane_range_nm),
+  // The range the Skyscope had before following an aircraft first changed it (to the aircraft's own, follow.h plane_range_nm),
   // 0 while it has not: what the Own range key goes back to, and the range again once following stops.
   int own_range_nm = 0;
   // The screen.
@@ -132,24 +133,27 @@ struct Settings {
   bool bedtime = false;
   std::string bed_off = "22:00", bed_on = "07:00";
   bool bed_wake = true;
-  // With the screen off (asleep.h): the planes still asked for (an exchange every sleep_refresh_s, the radio and a
-  // receiver at their own pace), so alerts still come and Home Assistant still hears of them; a watched plane or an
-  // emergency turning the screen on, with its sound; and the screen kept on while one is in range.
+  // With the screen off (asleep.h): the aircraft still asked for (an exchange every sleep_refresh_s, the radio and a
+  // receiver at their own pace), so alerts still come and Home Assistant still hears of them; a watched aircraft or an
+  // emergency turning the screen on, with its sound; and the Skyscope kept on while one is in range.
   bool sleep_poll = true;
   int sleep_refresh_s = 60;
   bool alert_wake = false;
   bool alert_awake = false;
   std::string timezone = "UTC0";
-  // An alert for a plane passing close by (sightings.h): within overhead_nm of the place and no higher than
-  // overhead_ft, once a visit. On every screen, sound or none: it shows along the top and Home Assistant hears it.
+  // An alert for an aircraft passing close by (sightings.h): within overhead_nm of the place and no higher than
+  // overhead_ft, once a visit. On every Skyscope, sound or none: it shows along the top and Home Assistant hears it.
   bool overhead = false;
   int overhead_nm = 2;
   int overhead_ft = 10000;
-  // The speaker (sound.h), on a screen that has one. The volume is the speaker's own, Home Assistant's media player's
+  // The speaker (sound.h), on a Skyscope that has one. The volume is the speaker's own, Home Assistant's media player's
   // too; 0 is silent. A chime for each kind of alert, each on or off; a click at each tap. At bedtime the speaker is
   // quiet, all but a hijack (7500) and distress (7700, or any other emergency declared) with distress_always: a lost
   // radio (7600) is no reason to wake anyone.
   int volume = 50;
+  // The radio's tuner gain (hearing.h), in tenths of a dB, or -1 for the tuner's own: on a Skyscope with a radio, its
+  // board file's `gain` until it is set here.
+  int radio_gain = 496;
   bool sound_watched = true, sound_emergency = true, sound_overhead = true;
   bool clicks = false;
   bool quiet_bedtime = true;
@@ -162,8 +166,8 @@ struct Settings {
   // The web page's and the API's password (HTTP Basic, the user "admin"), "" for none. Never written out but to the
   // stored copy: the API says only whether there is one (`password_set`).
   std::string password;
-  // The tour of what a finger does here (tour.h) is still to be shown: on a new screen, until it is taken or ended.
-  // Set again, the screen shows it again.
+  // The tour of what a finger does here (tour.h) is still to be shown: on a new Skyscope, until it is taken or ended.
+  // Set again, the Skyscope shows it again.
   bool tour = true;
 };
 constexpr size_t MOST_PASSWORD = 32;
@@ -186,7 +190,7 @@ inline std::string upper_id(const char *s) {
   return out;
 }
 
-// What is typed for a plane to follow, as the settings keep it: upper case letters, digits and dashes (a registration's
+// What is typed for an aircraft to follow, as the settings keep it: upper case letters, digits and dashes (a registration's
 // own: G-EUPT), nothing else.
 inline std::string follow_id(const char *s) {
   std::string out;
@@ -297,6 +301,7 @@ inline void to_json(const Settings &s, JsonObject o, bool secrets = false) {
   o["overhead_nm"] = s.overhead_nm;
   o["overhead_ft"] = s.overhead_ft;
   o["volume"] = s.volume;
+  o["radio_gain"] = s.radio_gain;
   o["sound_watched"] = s.sound_watched;
   o["sound_emergency"] = s.sound_emergency;
   o["sound_overhead"] = s.sound_overhead;
@@ -419,7 +424,7 @@ inline bool apply(JsonObjectConst o, Settings &s, std::string &error) {
         n.watch.push_back({id, color});
     }
   }
-  // A new plane to follow is found again; one given with its address (a plane's card) is that plane.
+  // A new aircraft to follow is found again; one given with its address (an aircraft card) is that aircraft.
   if (!o["follow"].isNull()) {
     const char *t = o["follow"].as<const char *>();
     if (!t) return fail("follow");
@@ -469,6 +474,8 @@ inline bool apply(JsonObjectConst o, Settings &s, std::string &error) {
   if (!number("overhead_nm", n.overhead_nm, 1, 20)) return fail("overhead_nm");
   if (!number("overhead_ft", n.overhead_ft, 500, ALTITUDE_CEILING)) return fail("overhead_ft");
   if (!number("volume", n.volume, 0, 100)) return fail("volume");
+  if (!number("radio_gain", n.radio_gain, -1, hearing::MOST_GAIN)) return fail("radio_gain");
+  n.radio_gain = hearing::snapped(n.radio_gain);
   using Flag = std::pair<const char *, bool *>;
   for (const auto &[key, field] : {Flag{"sound_watched", &n.sound_watched}, Flag{"sound_emergency", &n.sound_emergency},
                                    Flag{"sound_overhead", &n.sound_overhead}, Flag{"clicks", &n.clicks},

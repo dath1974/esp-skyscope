@@ -1,16 +1,16 @@
 #pragma once
-// Following one plane wherever it flies. A person names it by its registration (N12345, G-EUPT), its callsign
+// Following one aircraft wherever it flies. A person names it by its registration (N12345, G-EUPT), its callsign
 // (BAW286), the flight number on a ticket (BA286, turned into its callsign by the airline's ICAO code below) or its
-// transponder's ICAO hex; a tap on a plane's card names it by its own. The worker asks an exchange for it by each of
-// these in turn (adsb.lol and adsb.fi both look a plane up worldwide by callsign, registration and hex), and once it is
-// found, follows its hex: the planes are asked for around it instead of around the place, the map moves with it, and
+// transponder's ICAO hex; a tap on an aircraft card names it by its own. The worker asks an exchange for it by each of
+// these in turn (adsb.lol and adsb.fi both look an aircraft up worldwide by callsign, registration and hex), and once it is
+// found, follows its hex: the aircraft are asked for around it instead of around the place, the map moves with it, and
 // the saved place is left as it was.
 //
-// The exchanges hear only what their volunteers' receivers on the ground hear, so a plane crossing an ocean is out of
-// reach for hours. Meanwhile the screen carries it on along the great circle it was flying, at its last speed, and
-// shows it dimmed as an estimate until it is heard again (asked for by its hex every so often). A plane that has been
+// The exchanges hear only what their volunteers' receivers on the ground hear, so an aircraft crossing an ocean is out of
+// reach for hours. Meanwhile the Skyscope carries it on along the great circle it was flying, at its last speed, and
+// shows it dimmed as an estimate until it is heard again (asked for by its hex every so often). An aircraft that has been
 // seen in the air and then sits on the ground, or is lost low and slow near the ground, has landed: following stops by
-// itself, and so it does when a plane has been lost for half a day.
+// itself, and so it does when an aircraft has been lost for half a day.
 //
 // Nothing here fetches or keeps the time itself (millis() is handed in), so the tests run on a PC.
 #include <algorithm>
@@ -29,7 +29,7 @@
 namespace sky::follow {
 
 // The airlines a flight number is understood for: IATA's two-character code and ICAO's three letters, which is what
-// a plane's transponder sends as the start of its callsign. Kept by hand, the larger airlines of every continent; any
+// an aircraft's transponder sends as the start of its callsign. Kept by hand, the larger airlines of every continent; any
 // other is followed by its callsign or registration typed in full.
 struct Airline {
   const char *iata, *icao;
@@ -93,7 +93,7 @@ inline std::string callsign_of(const std::string &id) {
   return icao + number.substr(first) + suffix;
 }
 
-// The ways a plane is asked for, in the order they are tried.
+// The ways an aircraft is asked for, in the order they are tried.
 enum By : uint8_t { BY_CALLSIGN, BY_REGISTRATION, BY_HEX };
 struct Ask {
   By by;
@@ -141,8 +141,8 @@ inline std::vector<Ask> asks(const std::string &id, const std::string &hex) {
   return out;
 }
 
-// The exchange's address for one ask. Only the public exchanges look a plane up worldwide: a receiver of one's own
-// or the screen's radio hears only what is near, so a plane is looked up at adsb.lol or adsb.fi whatever the source.
+// The exchange's address for one ask. Only the public exchanges look an aircraft up worldwide: a receiver of one's own
+// or the Skyscope's radio hears only what is near, so an aircraft is looked up at adsb.lol or adsb.fi whatever the source.
 inline std::string url(Feed feed, const Ask &a) {
   std::string id;
   for (char c : a.id) {
@@ -157,13 +157,13 @@ inline std::string url(Feed feed, const Ask &a) {
     default: return (fi ? "https://opendata.adsb.fi/api/v2/hex/" : "https://api.adsb.lol/v2/hex/") + id;
   }
 }
-// The exchanges to look a plane up at, the one preferred first.
+// The exchanges to look an aircraft up at, the one preferred first.
 inline std::vector<Feed> lookup_feeds(Feed preferred) {
   if (preferred == ADSB_FI) return {ADSB_FI, ADSB_LOL};
   return {ADSB_LOL, ADSB_FI};
 }
 
-// The plane an answer found: one in the air before one on the ground (a callsign flown again tomorrow is not the plane
+// The aircraft an answer found: one in the air before one on the ground (a callsign flown again tomorrow is not the aircraft
 // at the gate today), or nullptr for none.
 inline const feed::Flight *pick(const std::vector<feed::Flight> &flights) {
   const feed::Flight *found = nullptr;
@@ -179,7 +179,7 @@ constexpr uint32_t GIVE_UP_MS = 12u * 3600 * 1000;     // lost this long: follow
 constexpr uint32_t MOST_ESTIMATE_MS = 10u * 3600 * 1000;  // carried on at most this long, then held where that was
 constexpr int LOW_FT = 3000;     // lost below this, coming down or slow: landing, not flying on
 constexpr float SLOW_KT = 80;    // too slow to be carried on
-// How often the plane is asked for by itself: while it is still to be found (each ask in turn, then a pause), and by
+// How often the aircraft is asked for by itself: while it is still to be found (each ask in turn, then a pause), and by
 // its hex while it is out of reach of the reports around it.
 constexpr uint32_t LOOK_EVERY_MS = 2 * 60 * 1000;
 constexpr uint32_t HEX_EVERY_MS = 30 * 1000;
@@ -188,7 +188,7 @@ constexpr uint32_t ASK_GAP_MS = 1100;  // between two requests to an exchange: a
 enum Phase : uint8_t { LOOKING, LIVE, LOST, LANDED, GAVE_UP };
 inline constexpr const char *PHASES[] = {"looking", "live", "lost", "landed", "gave_up"};
 
-// The plane followed, as the reports have seen it: the last of them, and whether it has flown since following began.
+// The aircraft followed, as the reports have seen it: the last of them, and whether it has flown since following began.
 class Follower {
  public:
   void reset() { *this = Follower{}; }
@@ -227,7 +227,7 @@ class Follower {
     const double hours = std::min(now - at_, MOST_ESTIMATE_MS) / 3600000.0;
     return geo::destination(last_.lat, last_.lon, last_.heading, last_.speed * hours * geo::NM);
   }
-  // The plane as drawn: the last report of it, moved to where it is likely to be while lost.
+  // The aircraft as drawn: the last report of it, moved to where it is likely to be while lost.
   feed::Flight shown(uint32_t now) const {
     feed::Flight f = last_;
     const geo::Place p = where(now);
@@ -237,7 +237,7 @@ class Follower {
   }
 
  private:
-  // Its last report was of a plane landing: on the ground, or low and coming down or slow.
+  // Its last report was of an aircraft landing: on the ground, or low and coming down or slow.
   bool landing() const {
     if (last_.on_ground) return true;
     if (!last_.has_altitude || last_.altitude >= LOW_FT) return false;
@@ -248,18 +248,18 @@ class Follower {
   bool known_ = false, flown_ = false;
 };
 
-// The view follows the plane in steps rather than every report, as each step draws the map again: it moves once the
-// plane is past KEEP of the way from the middle to an edge, and then puts it LEAD of the way back from the middle,
+// The view follows the aircraft in steps rather than every report, as each step draws the map again: it moves once the
+// aircraft is past KEEP of the way from the middle to an edge, and then puts it LEAD of the way back from the middle,
 // behind it, so it has the most of the glass ahead of it before the next step.
 constexpr double KEEP = 0.6, LEAD = 0.4;
 
-// Whether the plane at (lat, lon) is out past `keep` of the way to the edge of `v` (on round glass, of its radius).
+// Whether the aircraft at (lat, lon) is out past `keep` of the way to the edge of `v` (on round glass, of its radius).
 inline bool off_center(const geo::View &v, double lat, double lon, double keep = KEEP) {
   const geo::Pixel p = v.point(lat, lon);
   const double nx = (p.x - v.width / 2.0) / (v.width / 2.0), ny = (p.y - v.height / 2.0) / (v.height / 2.0);
   return v.round ? std::hypot(nx, ny) > keep : std::max(std::fabs(nx), std::fabs(ny)) > keep;
 }
-// The middle of the next view: the plane LEAD of the way back from it, toward where it came from. `v` gives the scale.
+// The middle of the next view: the aircraft LEAD of the way back from it, toward where it came from. `v` gives the scale.
 inline geo::Place center_for(const geo::View &v, double lat, double lon, bool has_heading, float heading) {
   geo::Place c{lat, lon};
   if (has_heading) {
@@ -270,11 +270,11 @@ inline geo::Place center_for(const geo::View &v, double lat, double lon, bool ha
   return c;
 }
 
-// ---- The next step, drawn ahead: a plane flying on as it is goes past KEEP at a place known in advance, and so the
-// view's next middle is too. The worker draws that frame while the plane flies there, and the step swaps it in at once
+// ---- The next step, drawn ahead: an aircraft flying on as it is goes past KEEP at a place known in advance, and so the
+// view's next middle is too. The worker draws that frame while the aircraft flies there, and the step swaps it in at once
 // rather than drawing every tile again while the glass waits.
 
-// Where the plane at (lat, lon), flying on at `heading`, first goes past `keep` of `v` (off_center); false if it never
+// Where the aircraft at (lat, lon), flying on at `heading`, first goes past `keep` of `v` (off_center); false if it never
 // does within a few glasses of it (it cannot: a straight line leaves any glass).
 inline bool crossing(const geo::View &v, double lat, double lon, float heading, geo::Place &out, double keep = KEEP) {
   if (off_center(v, lat, lon, keep)) {
@@ -292,7 +292,7 @@ inline bool crossing(const geo::View &v, double lat, double lon, float heading, 
   out = geo::destination(lat, lon, heading, outside);
   return true;
 }
-// The middle of the view after the next step, for a plane flying on as it is; false without a heading.
+// The middle of the view after the next step, for an aircraft flying on as it is; false without a heading.
 inline bool next_center(const geo::View &v, double lat, double lon, bool has_heading, float heading, geo::Place &out) {
   if (!has_heading) return false;
   geo::Place at;
@@ -300,9 +300,9 @@ inline bool next_center(const geo::View &v, double lat, double lon, bool has_hea
   out = center_for(v, at.lat, at.lon, true, heading);
   return true;
 }
-// Whether a view drawn ahead suits the plane at (lat, lon) as the step comes: it is within SNAP (of half the glass's
+// Whether a view drawn ahead suits the aircraft at (lat, lon) as the step comes: it is within SNAP (of half the glass's
 // shorter side) of where a step would put it. The step then takes that view as it is, so its frame is the one drawn;
-// a plane a little off that spot (a report late, a gentle turn) loses only a little of its way across before the next.
+// an aircraft a little off that spot (a report late, a gentle turn) loses only a little of its way across before the next.
 constexpr double SNAP = 0.15;
 inline bool suits(const geo::View &ahead, double lat, double lon, float heading) {
   const double half = std::min(ahead.width, ahead.height) / 2.0;
@@ -324,7 +324,7 @@ inline bool in_united_states(double lat, double lon) {
 }
 inline bool united_states_only(MapStyle m) { return m == TOPO || m == SECTIONAL || m == IFR_LOW || m == IFR_HIGH; }
 
-// The middle of the view while a plane is followed, and that plane's hex.
+// The middle of the view while an aircraft is followed, and that aircraft's hex.
 struct Center {
   bool on = false;
   double lat = 0, lon = 0;
@@ -333,9 +333,9 @@ struct Center {
   bool operator!=(const Center &o) const { return !(*this == o); }
 };
 
-// The settings as the glass shows them while a plane is followed: its view's middle for the place, a map of the whole
+// The settings as the glass shows them while an aircraft is followed: its view's middle for the place, a map of the whole
 // world where a chart of the United States would show nothing, no range rings (they measure from the place, and the
-// middle now moves), and the plane watched, so it always shows, ringed and labeled.
+// middle now moves), and the aircraft watched, so it always shows, ringed and labeled.
 inline Settings shown(const Settings &s, const Center &c) {
   if (!c.on) return s;
   Settings out = s;
@@ -352,15 +352,15 @@ inline Settings shown(const Settings &s, const Center &c) {
   return out;
 }
 
-// Where the planes around a followed plane are asked for: around it, out to the view's farthest corner from it, at most
-// the exchanges' reach. (lat, lon) is the plane; the view's middle and reach come from `v`.
+// Where the aircraft around a followed aircraft are asked for: around it, out to the view's farthest corner from it, at most
+// the exchanges' reach. (lat, lon) is the aircraft; the view's middle and reach come from `v`.
 inline int reach_nm(const geo::View &v, double lat, double lon) {
   const double off = geo::meters_between(lat, lon, v.lat, v.lon);
   return std::max(1, std::min(FEED_REACH_NM, (int) std::ceil((v.reach_meters() + off) / geo::NM * 1.05)));
 }
 
-// The followed plane's way so far, for its track: the whole flight by default (settings.h follow_track_min), far longer
-// than the other planes' few minutes. A place is kept once the plane has moved MIN_STEP_M from the last one; past
+// The followed aircraft's way so far, for its track: the whole flight by default (settings.h follow_track_min), far longer
+// than the other aircraft's few minutes. A place is kept once the aircraft has moved MIN_STEP_M from the last one; past
 // MOST_POINTS every other one of the older half goes, so a long flight keeps its shape in a few tens of kilobytes of
 // PSRAM, finer where it was lately. Only what the reports saw: a stretch out of reach is a straight line across.
 class Trail {
@@ -403,9 +403,9 @@ class Trail {
   std::string hex_;
 };
 
-// The trail as a plane's track on `v` (plan.h Plane track: x, y, x, y ... oldest first), at most `most` places evenly
+// The trail as an aircraft's track on `v` (plan.h Aircraft track: x, y, x, y ... oldest first), at most `most` places evenly
 // thinned. A part out beyond FAR_PX of the frame is cut off at its oldest end, as pixels that far would not fit the
-// track's 16 bits; the plane is on the frame, so what is cut is long off the glass.
+// track's 16 bits; the aircraft is on the frame, so what is cut is long off the glass.
 constexpr double FAR_PX = 8000;
 inline std::vector<int16_t> track_on(const std::vector<Trail::Point> &points, const geo::View &v, size_t most) {
   std::vector<int16_t> out;
@@ -432,16 +432,16 @@ inline std::vector<int16_t> track_on(const std::vector<Trail::Point> &points, co
 
 // ---- The route: where a flight is going, from adsb.lol's routeset (its route data is Virtual Radar Server's standing
 // data, CC0; adsb.lol publishes it under the ODbL, which asks that it is credited). A route is only the airports a
-// callsign is scheduled between: no filed flight plan (those are not free), so the screen draws the great circle
+// callsign is scheduled between: no filed flight plan (those are not free), so the Skyscope draws the great circle
 // between them, as a long flight roughly flies. A callsign's route can be out of date (a flight number moved to
-// another route), so a route is only believed when the plane is where that route would put it.
+// another route), so a route is only believed when the aircraft is where that route would put it.
 struct Route {
   bool known = false;
   std::string callsign, from, to;  // the callsign it was asked for, the airports' ICAO codes
   double from_lat = 0, from_lon = 0, to_lat = 0, to_lon = 0;
 };
 constexpr const char *ROUTESET_URL = "https://api.adsb.lol/api/0/routeset";
-// A plane to ask the route of: its callsign and where it is, which the routeset checks the route against too.
+// An aircraft to ask the route of: its callsign and where it is, which the routeset checks the route against too.
 struct RouteAsk {
   std::string callsign;
   double lat = 0, lon = 0;
@@ -465,12 +465,12 @@ inline std::string routeset_body(const RouteAsk &a) {
   serializeJson(doc, out);
   return out;
 }
-// How far off a leg a plane may be for the leg to be believed: the distance it would go out of its way, over the
-// leg's own length (a quarter of it), but never less than 150 NM (a plane on a short hop, or circling to land).
+// How far off a leg an aircraft may be for the leg to be believed: the distance it would go out of its way, over the
+// leg's own length (a quarter of it), but never less than 150 NM (an aircraft on a short hop, or circling to land).
 constexpr double ROUTE_DETOUR_NM = 150, ROUTE_DETOUR_SHARE = 0.25;
-// The leg of a route a plane at (lat, lon) is flying, from airports in the order flown: the one it is least out of
+// The leg of a route an aircraft at (lat, lon) is flying, from airports in the order flown: the one it is least out of
 // its way on, or -1 when it is on none of them. One heading away from the leg's far end (more than 120 degrees off,
-// well away from both ends) is no leg of this route either: the flight number has moved, and the plane is flying back.
+// well away from both ends) is no leg of this route either: the flight number has moved, and the aircraft is flying back.
 inline int route_leg(const std::vector<geo::Place> &airports, double lat, double lon, bool has_heading = false,
                      float heading = 0) {
   int best = -1;
@@ -495,7 +495,7 @@ inline int route_leg(const std::vector<geo::Place> &airports, double lat, double
 }
 // The routeset's answer: a list, one route for each callsign asked, with its airports in `_airports` ({"icao", "lat",
 // "lon"}) in the order flown and `plausible` (adsb.lol's own check against the position). An unknown callsign comes
-// back with "airport_codes": "unknown": no route, and no error. A route is known when it is plausible and the plane is
+// back with "airport_codes": "unknown": no route, and no error. A route is known when it is plausible and the aircraft is
 // on one of its legs (route_leg); `out` is that leg.
 inline bool read_routeset(const char *text, size_t length, JsonDocument &doc, const RouteAsk &plane, Route &out,
                           std::string &error) {
@@ -542,7 +542,7 @@ inline std::string hexdb_url(const std::string &callsign) {
 }
 // hexdb.io's answer: {"callsign", "airports": [{"icao", "iata", "latitude", "longitude"}], ...} with every stop in
 // the order flown, or a 404 {"error": {"code": "route_not_found"}} (no route, and no error). A route is known when the
-// plane is on one of its legs (route_leg), as with adsb.lol's.
+// aircraft is on one of its legs (route_leg), as with adsb.lol's.
 inline bool read_hexdb(const char *text, size_t length, JsonDocument &doc, const RouteAsk &plane, Route &out,
                        std::string &error) {
   out = Route{};
@@ -618,7 +618,7 @@ inline std::vector<int16_t> route_on(const Route &r, const geo::View &v) {
 }
 
 // A view's middle and range that hold every one of `places` on a glass `w` x `h` (round or not), with room to spare:
-// the whole route, and the plane on it. The range is what the settings keep, the map's zoom a whole one near it.
+// the whole route, and the aircraft on it. The range is what the settings keep, the map's zoom a whole one near it.
 struct Fit {
   geo::Place center;
   int range_nm;
@@ -655,9 +655,9 @@ inline geo::View view_for(double lat, double lon, int range_nm, int w, int h) {
   const double z = geo::zoom_for_radius(lat, range_nm * geo::NM, std::min(w, h));
   return geo::View(lat, lon, std::floor(z + 0.5), w, h);
 }
-constexpr int PLANE_RANGE_NM = 100;  // the Plane key's view around a plane whose speed is not known
+constexpr int PLANE_RANGE_NM = 100;  // the Aircraft key's view around an aircraft whose speed is not known
 
-// How far a plane at `heading` crosses the glass between two steps of the view, as a share of half its shorter side:
+// How far an aircraft at `heading` crosses the glass between two steps of the view, as a share of half its shorter side:
 // from LEAD behind the middle (center_for) to KEEP of the way out to the edge ahead (off_center). Across a long glass
 // it has further to go than toward a short side; on round glass it is the same every way.
 inline double step_share(int w, int h, bool round, bool has_heading, float heading) {
@@ -668,10 +668,10 @@ inline double step_share(int w, int h, bool round, bool has_heading, float headi
   return LEAD + std::min(out_x, out_y) / half;
 }
 
-// The range a followed plane is shown at to begin with: the one at which it takes about STEP_S to fly from where one
+// The range a followed aircraft is shown at to begin with: the one at which it takes about STEP_S to fly from where one
 // step of the view puts it to where the next is taken, so the map moves about once a minute whether it is a light
-// plane or an airliner. A map's zoom is a whole one, each twice the last, so of the whole zooms it is the one whose
-// time is nearest STEP_S (between some 40 s and 85 s). A plane whose speed is not known is shown at PLANE_RANGE_NM; one
+// aircraft or an airliner. A map's zoom is a whole one, each twice the last, so of the whole zooms it is the one whose
+// time is nearest STEP_S (between some 40 s and 85 s). An aircraft whose speed is not known is shown at PLANE_RANGE_NM; one
 // barely moving (on the ground) as close as the range goes.
 constexpr double STEP_S = 60;
 inline int plane_range_nm(const feed::Flight &f, double lat, int w, int h, bool round) {
@@ -710,8 +710,8 @@ inline std::string age_text(uint32_t ms) {
   return text;
 }
 
-// What the status line says of the plane followed: "Following BAW286", "BAW286 lost 42 min, estimated", "Looking for
-// BA286". `name` is what the screen calls it.
+// What the status line says of the aircraft followed: "Following BAW286", "BAW286 lost 42 min, estimated", "Looking for
+// BA286". `name` is what the Skyscope calls it.
 inline std::string status(const Follower &f, const std::string &asked, uint32_t now) {
   std::string name = asked;
   if (f.known()) {

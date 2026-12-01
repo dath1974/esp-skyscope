@@ -1,5 +1,5 @@
-// Planes over the map on the glass: plan.h's planes painted in one object over the map, in its draw event, so thirty
-// planes with their tracks and labels cost one object and one redraw.
+// Aircraft over the map on the glass: plan.h's aircraft painted in one object over the map, in its draw event, so thirty
+// aircraft with their tracks and labels cost one object and one redraw.
 #include "view.h"
 #include "colors.h"
 #include "sprites.h"
@@ -23,40 +23,40 @@ namespace cl = colors;
 
 struct View {
   lv_obj_t *layer = nullptr;
-  uint32_t frame = 0, painted_frame = 0;  // the map under the planes, counted: a new one paints a sweeping scope anew
+  uint32_t frame = 0, painted_frame = 0;  // the map under the aircraft, counted: a new one paints a sweeping scope anew
   ap::Overlay overlay;
-  float sx = 1, sy = 1;  // the layer on the glass against the frame the planes were placed on
+  float sx = 1, sy = 1;  // the layer on the glass against the frame the aircraft were placed on
   bool hidden = false;
   std::vector<int> spots;  // where each label stood the last time, kept while it stays clear (plan.h)
-  // The same by a plane's id, where it has one: a plane come or gone moves no other.
+  // The same by an aircraft's id, where it has one: an aircraft come or gone moves no other.
   std::map<std::string, int> spot_of;
-  std::string picked;      // the plane a finger picked, ringed
+  std::string picked;      // the aircraft a finger picked, ringed
   lv_timer_t *sweeping = nullptr;  // a radar scope's beam turning, every ap::SWEEP_FRAME_MS
-  // The bearing the beam is drawn at, which only the sweep moves: every area drawn in between (a label, a plane) draws
+  // The bearing the beam is drawn at, which only the sweep moves: every area drawn in between (a label, an aircraft) draws
   // the beam where the rest of the glass shows it, so no piece of an older beam is left behind.
   float beam_drawn = -1;
   // When the next step of the beam is due, on the clock: LVGL's timer counts its period from when it last ran, and the
   // loop's lateness each time would add up to 80 ms steps for 50.
   uint32_t next_step = 0;
   BeamPainter painter;  // paints the beam into the map under the layer
-  // A sweeping scope paints each plane as the beam last passed it, as a radar does (`painted`: the report's style, its
-  // planes as they were then, standing still): a plane moves, takes its new label or goes only when the beam crosses
-  // it, so whatever else draws a piece of the glass again draws the same pixels there. `drawn`: the box each plane was
+  // A sweeping scope paints each aircraft as the beam last passed it, as a radar does (`painted`: the report's style, its
+  // aircraft as they were then, standing still): an aircraft moves, takes its new label or goes only when the beam crosses
+  // it, so whatever else draws a piece of the glass again draws the same pixels there. `drawn`: the box each aircraft was
   // last drawn in whole (marker, vector, track, label and leader), which is drawn again whole when the beam moves it.
   ap::Overlay painted;
   bool latched = false;
   std::map<std::string, ap::Box> drawn;
-  std::vector<ap::Box> again;  // planes whose labels moved in a draw, to draw again whole on the next frame
+  std::vector<ap::Box> again;  // aircraft whose labels moved in a draw, to draw again whole on the next frame
   // The labels as laid out for one frame of the glass (ui::frame): LVGL draws a frame in several areas, and each asks
-  // for the planes again; the layout, which measures every label and keeps them apart, is worked out once.
+  // for the aircraft again; the layout, which measures every label and keeps them apart, is worked out once.
   uint32_t layout_frame = UINT32_MAX;
   std::vector<ap::Label> labels;
   std::vector<ap::Placed> placed;
   std::vector<int> kept;
-  std::vector<ap::Point> laid_at;  // where each plane was when laid out, on the glass
-  std::vector<ap::Box> boxes;      // what each plane took then, marker, track and label: what a glide draws again
-  std::map<std::string, ap::Box> box_of;  // the same by a plane's id, so a plane come or gone moves no other's
-  // Each label drawn once into an image (render_labels), by label_key: its text, its style and its plane.
+  std::vector<ap::Point> laid_at;  // where each aircraft was when laid out, on the glass
+  std::vector<ap::Box> boxes;      // what each aircraft took then, marker, track and label: what a glide draws again
+  std::map<std::string, ap::Box> box_of;  // the same by an aircraft's id, so an aircraft come or gone moves no other's
+  // Each label drawn once into an image (render_labels), by label_key: its text, its style and its aircraft.
   struct LabelImage {
     uint8_t *data = nullptr;
     size_t bytes = 0;
@@ -65,7 +65,7 @@ struct View {
   std::map<std::string, LabelImage> label_images;
 };
 
-// What the layer shows: a sweeping scope's planes as painted, else the report's.
+// What the layer shows: a sweeping scope's aircraft as painted, else the report's.
 static bool latches(const ap::Overlay &o) { return o.radar.on && o.radar.sweep; }
 static const ap::Overlay &shown(const View *view) { return latches(view->overlay) ? view->painted : view->overlay; }
 
@@ -80,7 +80,7 @@ lv_color_t phosphor(const ap::Overlay &o, float light) {
   return lv_color_hex(cl::mix(t.hot, t.glow, (uint8_t) std::lround((light - 1) * 255)));
 }
 
-// A plane's color: an emergency's red, a watched plane's own, else its band of altitude in the flight map's rainbow, or
+// An aircraft's color: an emergency's red, a watched aircraft's own, else its band of altitude in the flight map's rainbow, or
 // the accent.
 static lv_color_t color_of(const ap::Overlay &o, const ap::Plane &p) {
   if (p.watch > 0 && p.watch <= ap::WATCH_COLORS) return lv_color_hex(cl::WATCH[p.watch - 1]);
@@ -90,7 +90,7 @@ static lv_color_t color_of(const ap::Overlay &o, const ap::Plane &p) {
   return lv_color_hex(cl::BANDS[p.band >= 0 && p.band < ap::BANDS ? p.band : 0]);
 }
 
-// The sizes of the marks, in the screen's own pixels (ui::px). A scope's blips and plane symbols are half as large: a
+// The sizes of the marks, in the screen's own pixels (ui::px). A scope's blips and aircraft symbols are half as large: a
 // radar's returns are small points on the tube.
 struct Sizes { int dot, plane, tick, line, halo, pad, gap, radius; };
 static Sizes sizes(const ap::Overlay &o) {
@@ -113,7 +113,7 @@ static void line(lv_layer_t *layer, ap::Point a, ap::Point b, lv_color_t color, 
   dsc.p1 = precise(a); dsc.p2 = precise(b);
   lv_draw_line(layer, &dsc);
 }
-// A circle's outline alone: the ring around a watched plane.
+// A circle's outline alone: the ring around a watched aircraft.
 static void ring(lv_layer_t *layer, ap::Point c, int d, int width, lv_color_t color) {
   lv_draw_rect_dsc_t dsc;
   lv_draw_rect_dsc_init(&dsc);
@@ -133,7 +133,7 @@ static void dot(lv_layer_t *layer, ap::Point c, int d, lv_color_t fill, int bord
   lv_area_t box{x, y, x + d - 1, y + d - 1};
   lv_draw_rect(layer, &dsc, &box);
 }
-// A plane symbol, stamped from its mask (sprites.h) in `color`: the mask in PSRAM, drawn by LVGL as an A8 image, one
+// An aircraft symbol, stamped from its mask (sprites.h) in `color`: the mask in PSRAM, drawn by LVGL as an A8 image, one
 // blend over its pixels.
 struct Image {
   uint8_t *data = nullptr;
@@ -149,12 +149,12 @@ struct Image {
     heap_caps_free(data);
   }
 };
-// Up to a megabyte of symbols in PSRAM: a frame of the most planes the glass shows, each with its halo, needs half
+// Up to a megabyte of symbols in PSRAM: a frame of the most aircraft the glass shows, each with its halo, needs half
 // that at the largest; past it the symbols drawn longest ago go (sprites.h).
 static sprites::Cache<Image> symbols(1024 * 1024);
 static void shape(lv_layer_t *layer, ap::Point c, float size, int heading, shapes::Kind kind, lv_color_t color,
                   lv_opa_t opa) {
-  // At most two masks made a frame (sprites.h): a plane that turned onto a new step takes the nearest one meanwhile.
+  // At most two masks made a frame (sprites.h): an aircraft that turned onto a new step takes the nearest one meanwhile.
   auto *found = symbols.get((int) std::lround(size), heading, ui::frame, 2, kind);
   if (!found) return;
   auto &entry = *found;
@@ -198,11 +198,11 @@ static float scope_reach(const View *view, ap::Point c, const lv_area_t &a) {
     far = std::max(far, std::hypot(x - c.x, y - c.y));
   return far + 2;
 }
-// Whether a plane is drawn as its outline: by a plane marker, when it has a heading to turn to or its kind never turns.
+// Whether an aircraft is drawn as its outline: by an aircraft marker, when it has a heading to turn to or its kind never turns.
 static bool outlined(const ap::Overlay &o, const ap::Plane &p) {
   return o.marker == ap::PLANE && (p.heading != ap::NO_HEADING || !shapes::TURNS[p.kind]);
 }
-// The box a plane's marker, its glow and rings, its vector and its track take on the glass, at `c`; its label beside.
+// The box an aircraft's marker, its glow and rings, its vector and its track take on the glass, at `c`; its label beside.
 static ap::Box plane_box(const View *view, const ap::Plane &p, ap::Point c) {
   const ap::Overlay &o = view->overlay;
   const Sizes s = sizes(o);
@@ -219,7 +219,7 @@ static ap::Box plane_box(const View *view, const ap::Plane &p, ap::Point c) {
     take(a.x1 + p.track[n] * view->sx, a.y1 + p.track[n + 1] * view->sy, s.line + 2);
   return box;
 }
-// How lit a plane is by the beam, in steps, so a plane is drawn again only when it changes a step.
+// How lit an aircraft is by the beam, in steps, so an aircraft is drawn again only when it changes a step.
 static constexpr int GLOW_STEPS = 6;
 static int glow_step(const View *view, ap::Point c, ap::Point plane, float beam) {
   if (!latches(view->overlay)) return 0;
@@ -243,7 +243,7 @@ static std::string style_of(const ap::Overlay &o, const ap::Plane &p) {
 static std::string label_key(const ap::Overlay &o, const ap::Plane &p, size_t i) {
   return (p.id.empty() ? "#" + std::to_string(i) : p.id) + '\x1f' + p.label + '\x1f' + style_of(o, p);
 }
-// Labels on the map are in the small font: the planes' labels crowd each other less, as a scope's data blocks do.
+// Labels on the map are in the small font: the aircraft's labels crowd each other less, as a scope's data blocks do.
 static const lv_font_t *label_font() { return ui::fonts.small ? ui::fonts.small : ui::fonts.label; }
 static void render_labels(View *view) {
   const lv_font_t *font = label_font();
@@ -291,11 +291,11 @@ static void render_labels(View *view) {
     lv_canvas_init_layer(canvas, &layer);
     lv_draw_rect_dsc_t bg;
     lv_draw_rect_dsc_init(&bg);
-    // On a scope a data block: square, the tube showing through, its text in the plane's own phosphor.
+    // On a scope a data block: square, the tube showing through, its text in the aircraft's own phosphor.
     bg.radius = radar ? 0 : s.radius;
     bg.bg_color = radar ? lv_color_hex(tint_of(style).ground) : lv_color_hex(cl::palette(style.light).card);
     bg.bg_opa = radar ? LV_OPA_60 : LV_OPA_80;
-    // A watched plane's label is edged in its color.
+    // A watched aircraft's label is edged in its color.
     if (p.watch) { bg.border_width = s.line; bg.border_color = color_of(style, p); bg.border_opa = LV_OPA_COVER; }
     lv_area_t all{0, 0, w - 1, h - 1};
     lv_draw_rect(&layer, &bg, &all);
@@ -374,8 +374,8 @@ static void draw(lv_event_t *e) {
     const ap::Point at = ap::at(o, p, now, view->sx, view->sy);
     places.push_back({a.x1 + at.x, a.y1 + at.y});
   }
-  // Only the planes that reach the part of the glass being drawn: a sweep's frame is a thin wedge of it, and a plane
-  // outside it would cost its draw tasks (two dozen triangles for a plane marker) for nothing.
+  // Only the aircraft that reach the part of the glass being drawn: a sweep's frame is a thin wedge of it, and an aircraft
+  // outside it would cost its draw tasks (two dozen triangles for an aircraft marker) for nothing.
   const lv_area_t &clip = layer->_clip_area;
   const ap::Box clip_box{clip.x1, clip.y1, clip.x2 - clip.x1 + 1, clip.y2 - clip.y1 + 1};
   std::vector<uint8_t> reaches(o.planes.size());
@@ -388,7 +388,7 @@ static void draw(lv_event_t *e) {
     ui::part_us[part] += now_us - mark;
     mark = now_us;
   };
-  // The followed plane's route under everything, a neutral line (the ink, or the phosphor, most of its strength) on a
+  // The followed aircraft's route under everything, a neutral line (the ink, or the phosphor, most of its strength) on a
   // soft halo of the card's color, so it reads on imagery and streets alike; its own track in its color lies over it.
   if (o.route.size() >= 4) {
     const lv_color_t ink = radar ? phosphor(o, 0.6f) : lv_color_hex(cl::palette(o.light).ink);
@@ -401,8 +401,8 @@ static void draw(lv_event_t *e) {
         else line(layer, from, to, ink, width, LV_OPA_70);
       }
   }
-  // The tracks first, under every marker: from the oldest place to where the plane is now. On a scope its history,
-  // a dot at each place it was, the older ones fainter, as a radar keeps a plane's last returns.
+  // The tracks first, under every marker: from the oldest place to where the aircraft is now. On a scope its history,
+  // a dot at each place it was, the older ones fainter, as a radar keeps an aircraft's last returns.
   for (size_t i = 0; i < o.planes.size(); ++i) {
     const auto &track = o.planes[i].track;
     if (track.size() < 4 || !reaches[i]) continue;
@@ -430,7 +430,7 @@ static void draw(lv_event_t *e) {
     }
   }
   lap(ui::TRACKS);
-  // The watched planes come last, so they lie over the others.
+  // The watched aircraft come last, so they lie over the others.
   for (size_t i = 0; i < o.planes.size(); ++i) {
     if (!reaches[i]) continue;
     const auto &p = o.planes[i];
@@ -445,7 +445,7 @@ static void draw(lv_event_t *e) {
       color = phosphor(o, dim + (1.9f - dim) * lit);
     }
     if (!view->picked.empty() && p.id == view->picked) {
-      // The plane picked: a wide ring in the ink around a halo, outside a watched plane's own.
+      // The aircraft picked: a wide ring in the ink around a halo, outside a watched aircraft's own.
       const int across = (outlined(o, p) ? size : d) + 8 * s.halo + 4 * s.line;
       ring(layer, c, across + 2 * s.halo, 2 * s.line + 2 * s.halo, halo);
       ring(layer, c, across, 2 * s.line, radar ? phosphor(o, 1.0f) : lv_color_hex(cl::palette(o.light).ink));
@@ -457,15 +457,15 @@ static void draw(lv_event_t *e) {
       ring(layer, c, across, s.line, color);
     }
     if (outlined(o, p)) {
-      // A halo in the card's color, so the plane reads on streets and on water alike.
+      // A halo in the card's color, so the aircraft reads on streets and on water alike.
       const auto kind = (shapes::Kind) p.kind;
-      // A plane followed but out of reach, where it is likely to be: faint, as it is a guess.
+      // An aircraft followed but out of reach, where it is likely to be: faint, as it is a guess.
       shape(layer, c, size + 2 * s.halo, p.heading, kind, halo, p.estimated ? LV_OPA_30 : LV_OPA_80);
       shape(layer, c, size, p.heading, kind, color, p.estimated ? LV_OPA_50 : LV_OPA_COVER);
       continue;
     }
     if (radar && o.marker == ap::ARROW && (p.vx || p.vy)) {
-      // A scope's vector: where the plane will be in a minute, as a controller's scope draws it.
+      // A scope's vector: where the aircraft will be in a minute, as a controller's scope draws it.
       const ap::Point ahead{c.x + p.vx * view->sx, c.y + p.vy * view->sy};
       line(layer, c, ahead, color, s.line, LV_OPA_80);
     } else if (o.marker == ap::ARROW && p.heading != ap::NO_HEADING) {
@@ -476,8 +476,8 @@ static void draw(lv_event_t *e) {
     dot(layer, c, d, color, radar ? 0 : s.halo, halo, p.estimated ? LV_OPA_50 : LV_OPA_COVER);
   }
   lap(ui::MARKERS);
-  // The labels last, over everything: a soft pill of the card's color with the plane's lines in ink, kept apart from
-  // each other and from the markers, with a leader line to a label moved off its plane (plan.h place_labels).
+  // The labels last, over everything: a soft pill of the card's color with the aircraft's lines in ink, kept apart from
+  // each other and from the markers, with a leader line to a label moved off its aircraft (plan.h place_labels).
   const lv_font_t *font = label_font();
   if (!font) return;
   const int line_h = lv_font_get_line_height(font);
@@ -519,8 +519,8 @@ static void draw(lv_event_t *e) {
       if (pl.shown) box = ap::join(box, {a.x1 + pl.box.x - 1, a.y1 + pl.box.y - 1, pl.box.w + 2, pl.box.h + 2});
       view->boxes[i] = box;
       // A label that moved or took another size since the last frame is drawn again whole on the next one, where it
-      // was and where it is: the part of the glass drawn now need not hold either. Found by the plane's id, as the
-      // planes' order changes when one comes or goes.
+      // was and where it is: the part of the glass drawn now need not hold either. Found by the aircraft's id, as the
+      // aircraft's order changes when one comes or goes.
       const std::string id = o.planes[i].id.empty() ? "#" + std::to_string(i) : o.planes[i].id;
       auto was = view->box_of.find(id);
       if (was != view->box_of.end() && (was->second.x != box.x || was->second.y != box.y || was->second.w != box.w ||
@@ -528,7 +528,7 @@ static void draw(lv_event_t *e) {
         view->again.push_back(ap::join(was->second, box));
       view->box_of[id] = box;
     }
-    // Planes gone keep no box and no spot.
+    // Aircraft gone keep no box and no spot.
     auto listed = [&](const std::string &id) {
       return std::any_of(o.planes.begin(), o.planes.end(), [&](const ap::Plane &p) { return p.id == id; });
     };
@@ -540,7 +540,7 @@ static void draw(lv_event_t *e) {
   const auto &labels = view->labels;
   const auto &placed = view->placed;
   lap(ui::LAYOUT);
-  // Where each plane of a sweeping scope stands whole, kept from a draw that held all of it: what the glass shows.
+  // Where each aircraft of a sweeping scope stands whole, kept from a draw that held all of it: what the glass shows.
   if (latches(view->overlay)) {
     for (size_t i = 0; i < o.planes.size(); ++i) {
       if (o.planes[i].id.empty()) continue;
@@ -548,7 +548,7 @@ static void draw(lv_event_t *e) {
       if (ap::holds(clip_box, view->boxes[i])) was = view->boxes[i];
     }
   }
-  // The leaders under every label: a halo of the card's color, then the plane's own.
+  // The leaders under every label: a halo of the card's color, then the aircraft's own.
   for (size_t i = 0; i < placed.size(); ++i) {
     if (!placed[i].shown || !placed[i].leader || !ap::overlaps(view->boxes[i], clip_box)) continue;
     const auto ends = ap::leader(labels[i], placed[i].box);
@@ -571,9 +571,9 @@ static void draw(lv_event_t *e) {
   lap(ui::LABELS);
 }
 
-// A scope's beam turning: what it swept since the last frame is drawn again, each plane it crossed is painted where it
+// A scope's beam turning: what it swept since the last frame is drawn again, each aircraft it crossed is painted where it
 // is now with its new label (or goes, when the reports dropped it), drawn again whole where it was and where it is, and
-// the planes whose light changed a step are drawn again around their marker, the same pixels everywhere else.
+// the aircraft whose light changed a step are drawn again around their marker, the same pixels everywhere else.
 static ap::Box guess_box(const View *view, const ap::Plane &p, ap::Point c) {
   const int r = sizes(view->overlay).plane * 2;
   return ap::join(plane_box(view, p, c), {(int) c.x - 3 * r, (int) c.y - r, 6 * r, 2 * r});
@@ -595,7 +595,7 @@ static void sweep(lv_timer_t *timer) {
   const ap::Point c = scope_middle(view, a);
   const uint32_t now = lv_tick_get();
   const float was = view->beam_drawn < 0 ? ap::beam(now) : view->beam_drawn, beam = ap::beam(now);
-  // Hidden (the menu over it, or a measurement without the planes): the beam stops until it shows again.
+  // Hidden (the menu over it, or a measurement without the aircraft): the beam stops until it shows again.
   if (view->hidden) return;
   lv_obj_t *target = view->layer;
   auto invalidate = [&](const ap::Box &box) {
@@ -648,7 +648,7 @@ static void sweep(lv_timer_t *timer) {
     it = painted.planes.erase(it);
     changed = true;
   }
-  // The watched planes last, so they lie over the others, as the app sends them.
+  // The watched aircraft last, so they lie over the others, as the app sends them.
   if (changed) {
     std::stable_partition(painted.planes.begin(), painted.planes.end(),
                           [](const ap::Plane &p) { return p.watch == 0; });
@@ -661,7 +661,7 @@ static void sweep(lv_timer_t *timer) {
     invalidate({(int) at.x - reach, (int) at.y - reach, 2 * reach + 1, 2 * reach + 1});
   }
 }
-// A scope whose beam turns draws itself again as the beam goes around, as a radar does: a new report, or a plane that
+// A scope whose beam turns draws itself again as the beam goes around, as a radar does: a new report, or an aircraft that
 // glides, shows where the beam passes it, and the whole layer is never drawn again at once (a full screen of it is a
 // seventh of a second on the AMOLED 2.41, a stall in the beam).
 static bool sweeps(const View *view) { return view->overlay.radar.on && view->overlay.radar.sweep && view->sweeping; }
@@ -691,8 +691,8 @@ void show(View *&view, lv_obj_t *parent, const ap::Overlay &o) {
     lv_obj_add_event_cb(view->layer, deleted, LV_EVENT_DELETE, view);
     lv_obj_update_layout(view->layer);
   }
-  // A scope that sweeps paints the planes as they are when it opens, or when the frame under them changes (another
-  // range, another middle); afterward each plane changes as the beam crosses it (sweep).
+  // A scope that sweeps paints the aircraft as they are when it opens, or when the frame under them changes (another
+  // range, another middle); afterward each aircraft changes as the beam crosses it (sweep).
   const bool fresh = !view->latched || view->painted.width != o.width || view->painted.height != o.height ||
                      view->painted.radar.x != o.radar.x || view->painted.radar.y != o.radar.y ||
                      view->painted.radar.rose != o.radar.rose || view->frame != view->painted_frame;
@@ -815,7 +815,7 @@ void tick(View *view, uint32_t now) {
     lv_obj_invalidate(view->layer);
     return;
   }
-  // Each plane where it was drawn and where it is now, its label with it: a few small boxes, never the whole glass,
+  // Each aircraft where it was drawn and where it is now, its label with it: a few small boxes, never the whole glass,
   // which takes a seventh of a second to draw again.
   lv_area_t a;
   lv_obj_get_coords(view->layer, &a);

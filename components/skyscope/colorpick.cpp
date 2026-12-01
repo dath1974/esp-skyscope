@@ -1,6 +1,6 @@
 // The menu's color picker for the radar's phosphor (colorpick.h has its sums), over the menu as the keyboard is.
 //
-// At its top Cancel and Done; under them a small scope lit in the color (its ground, a ring and a plane, as the radar
+// At its top Cancel and Done; under them a small scope lit in the color (its ground, a ring and an aircraft, as the radar
 // would draw them), the color written out (a tap types it whole, on the keyboard) and a line about it. Then a swatch
 // for each named phosphor, and a slider for each of red, green and blue: a finger anywhere along one sets it, and its
 // number beside it is typed on the keyboard too. Each slider's track runs from its channel off to full with the other

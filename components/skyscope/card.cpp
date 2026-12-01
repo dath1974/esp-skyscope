@@ -246,7 +246,7 @@ int tally_step(sky::card::Tally &t, int budget) {
   // FAT's own paths: the card's drive, then the folder.
   const std::string drive = std::string(1, (char) ('0' + ff_diskio_get_pdrv_card(card_))) + ":";
   auto open = [&](const std::string &path, int8_t holds) {
-    if (walk_.size() >= 6) return;  // deeper than the screen makes them: left uncounted
+    if (walk_.size() >= 6) return;  // deeper than the Skyscope makes them: left uncounted
     walk_.push_back(Folder{{}, path, holds});
     if (f_opendir(&walk_.back().dir, (drive + path).c_str()) != FR_OK) walk_.pop_back();
   };

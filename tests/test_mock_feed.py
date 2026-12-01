@@ -79,12 +79,12 @@ class MockFeed(unittest.TestCase):
         tracks = set()
         for t in range(0, 3600, 60):
             tracks |= {int(p["track"]) // 4 for p in mock_feed.circling(40.6413, -73.7781, t)}
-        self.assertEqual(len(tracks), 90)  # every heading step the screen draws
+        self.assertEqual(len(tracks), 90)  # every heading step the Skyscope draws
         for a, b in zip(start[1:20], later[1:20]):
             far = [math.hypot((p["lat"] - 40.6413) * 60, (p["lon"] + 73.7781) * 60 * math.cos(math.radians(40.6413)))
                    for p in (a, b)]
             self.assertAlmostEqual(far[0], far[1], delta=0.05)
-        # One in twenty is another plane a minute later; the rest stay.
+        # One in twenty is another aircraft a minute later; the rest stay.
         changed = {a["hex"] for a in start} - {b["hex"] for b in mock_feed.circling(40.6413, -73.7781, 60)}
         self.assertEqual(len(changed), 4)
 
@@ -97,7 +97,7 @@ class MockFeed(unittest.TestCase):
         self.assertEqual(self.server.feed.log()[0][3], "tile")
 
     def test_public_services_stood_in_for(self):
-        # A screen sent to the mock asks it every server's address as its path: each answered as that service would.
+        # A Skyscope sent to the mock asks it every server's address as its path: each answered as that service would.
         for path, what, kind in [
                 ("/tile.openstreetmap.org/9/150/192.png", "tile", "image/png"),
                 ("/server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/9/192/150", "tile",
@@ -133,7 +133,7 @@ class MockFeed(unittest.TestCase):
         self.server.feed.set(scenario="crowd")
         r, body = self.get()
         self.assertEqual(len(json.loads(body)["aircraft"]), 4500)
-        self.assertTrue(500_000 < len(body) < 768 * 1024, len(body))  # big, but under the screen's most
+        self.assertTrue(500_000 < len(body) < 768 * 1024, len(body))  # big, but under the Skyscope's most
         self.server.feed.set(scenario="odd")
         planes = json.loads(self.get()[1])["aircraft"]
         self.assertIn(7, planes)

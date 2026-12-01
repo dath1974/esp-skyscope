@@ -1,8 +1,8 @@
 #pragma once
-// Plane symbols drawn once and stamped many times. A plane was a dozen triangles, and LVGL drew each one (with its
-// halo, twenty-four) through a mask every time a plane was drawn: some 25 ms of a radar frame. Here a kind's outline
+// Aircraft symbols drawn once and stamped many times. An aircraft's symbol was a dozen triangles, and LVGL drew each one (with its
+// halo, twenty-four) through a mask every time an aircraft was drawn: some 25 ms of a radar frame. Here a kind's outline
 // (shapes.h) is rasterized once per kind, size and heading step into an alpha mask (anti-aliased, 4 x 4 samples a
-// pixel), and view.cpp draws the mask in the plane's color, which LVGL blends in one pass over its few hundred pixels.
+// pixel), and view.cpp draws the mask in the aircraft's color, which LVGL blends in one pass over its few hundred pixels.
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -24,7 +24,7 @@ namespace sky::sprites {
 constexpr int HEADING_STEP = 4;
 constexpr int SAMPLES = 4;  // a side, so 16 a pixel
 
-// Scratch memory for the sample grid: PSRAM on the screen, the heap on a PC; nullptr when there is none.
+// Scratch memory for the sample grid: PSRAM on the Skyscope, the heap on a PC; nullptr when there is none.
 inline void *scratch(size_t bytes) {
 #if __has_include(<esp_heap_caps.h>)
   return heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -70,8 +70,8 @@ inline Mask render(float length, int step, shapes::Kind kind = shapes::AIRLINER)
   Mask m;
   const int size = (int) std::ceil(length) + 3;
   const int fine = size * SAMPLES;
-  // The sample grid is the one large allocation here (a watched plane's at full size: some 80 KB): from PSRAM where the
-  // screen has it, and checked, so a screen short of memory skips a symbol for a frame instead of stopping.
+  // The sample grid is the one large allocation here (a watched aircraft's at full size: some 80 KB): from PSRAM where the
+  // Skyscope has it, and checked, so a Skyscope short of memory skips a symbol for a frame instead of stopping.
   std::unique_ptr<uint8_t, void (*)(void *)> hit(static_cast<uint8_t *>(scratch((size_t) fine * fine)), release);
   if (!hit) return m;
   std::memset(hit.get(), 0, (size_t) fine * fine);
@@ -118,7 +118,7 @@ inline Mask render(float length, int step, shapes::Kind kind = shapes::AIRLINER)
 // some 260 bytes with the map's, used it up).
 //
 // Kept while they fit in `budget` bytes: every kind at every length and heading would take several megabytes, more
-// than a screen has to spare, and a long run in a busy sky comes near it. Past the budget, as a new frame starts, the
+// than a Skyscope has to spare, and a long run in a busy sky comes near it. Past the budget, as a new frame starts, the
 // masks drawn longest ago go (never one the frame before drew) until a quarter of it is free again; one asked for again
 // is made again. `Extra`'s destructor lets go of what it holds.
 template<typename Extra> class Cache {

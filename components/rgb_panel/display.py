@@ -5,7 +5,7 @@ nothing added to it, so a panel left in its own pixel format stays in it; the SP
 may share them). Its picture then comes over 16 data lines from a frame in PSRAM: read there by the panel's DMA (the
 default, `bounce_rows: 0`), or copied a few rows at a time into two buffers of internal RAM by an interrupt
 (`bounce_rows`), which keeps up better but sends the wrong rows when a copy comes late. With bounce rows the driver
-keeps the frame itself and times every copy: late ones are counted (the screen's /api/status, `refills`) and logged.
+keeps the frame itself and times every copy: late ones are counted (the Skyscope's /api/status, `refills`) and logged.
 Pixels go out as LVGL draws them, in the chip's own byte order (lvgl: byte_order: little_endian), the data lines given
 lowest bit first.
 """

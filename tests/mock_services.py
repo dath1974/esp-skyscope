@@ -1,11 +1,11 @@
-"""The public services a screen asks, stood in for by tests/mock_feed.py, so tests on a real screen ask none of them.
+"""The public services a Skyscope asks, stood in for by tests/mock_feed.py, so tests on a real Skyscope ask none of them.
 
-A screen sent to the mock (the test API's /api/test {"divert": "http://<mock>:8095"}) asks it every address it would
+A Skyscope sent to the mock (the test API's /api/test {"divert": "http://<mock>:8095"}) asks it every address it would
 have asked the world, as /<server>/<path>: http://<mock>:8095/tile.openstreetmap.org/9/150/192.png. `answer` gives
 what each service would, in its own form, at the mock's place: map tiles of every map (a checkered square, each its own
 color; the layers of place names a few marks on nothing), the FAA's airspace and runways and its airports, places by
 name, the weather (METAR, TAF, MOS, SIGMETs, G-AIRMETs, pilot reports), the weather radar's latest scan and its tiles,
-and the ADS-B exchanges' planes. What each is is known, so a test can say exactly what the screen should make of it:
+and the ADS-B exchanges' aircraft. What each is is known, so a test can say exactly what the Skyscope should make of it:
 
     AREAS (Class B, C and two D), RUNWAYS (three, two at a towered airport), STATION, AIRPORT, PLACE_NAME
 
@@ -26,7 +26,7 @@ NM_PER_DEGREE = 60.0
 # The airspace around the mock's place: (class, its airport's id, its middle north and east in NM, its half-width in NM).
 AREAS = [("B", "MOCK-B-AIRPORT", 0, 0, 12), ("C", "MOCK-C-AIRPORT", 20, 25, 6), ("D", "MOCK-D1-AIRPORT", -15, -10, 3),
          ("D", "MOCK-D2-AIRPORT", 10, -20, 3)]
-# A Class E, which the screen passes over.
+# A Class E, which the Skyscope passes over.
 PASSED_OVER = [("E", "MOCK-E-AIRPORT", -25, 25, 5)]
 # Runways: (their airport, one end and the other north and east of the place in NM, length in feet). The first two at
 # the Class B's airport (towered), the last at an airport of no airspace's.
@@ -164,7 +164,7 @@ def places(q: str, lat, lon) -> list:
 
 
 def ip_place(lat, lon) -> dict:
-    """freeipapi.com's place for the screen's address: the mock's town, a little south of its place, as a provider's
+    """freeipapi.com's place for the Skyscope's address: the mock's town, a little south of its place, as a provider's
     address is often a town away."""
     south = offset(lat, lon, -4, 0)
     return {"ipVersion": 4, "ipAddress": "192.0.2.1", "latitude": round(south[0], 4), "longitude": round(south[1], 4),
@@ -180,7 +180,7 @@ def tile_numbers(parts, xy: bool):
 
 def answer(path: str, lat: float, lon: float, now: float, aircraft):
     """(status, content type, body, what it was) for `path` (/<server>/<rest>), or None for a path that names no
-    server (the mock's own). `aircraft()` gives the planes, for the exchanges."""
+    server (the mock's own). `aircraft()` gives the aircraft, for the exchanges."""
     parsed = urllib.parse.urlsplit(path)
     parts = parsed.path.strip("/").split("/")
     server = parts[0]
@@ -226,7 +226,7 @@ def answer(path: str, lat: float, lon: float, now: float, aircraft):
         if server == "cdn.planespotters.net" and rest.endswith(".jpg"):
             return 200, "image/jpeg", PHOTO_JPEG, "photo-image"
         if server in ("opendata.adsb.fi", "api.adsb.lol"):
-            # A plane looked up worldwide (follow.h): by callsign, registration or hex, only the planes that match.
+            # An aircraft looked up worldwide (follow.h): by callsign, registration or hex, only the aircraft that match.
             lookup = re.match(r"(?:api/)?v2/(callsign|reg|registration|hex)/([^/]+)$", rest)
             if lookup:
                 kind, wanted = lookup.group(1), urllib.parse.unquote(lookup.group(2)).strip().upper()
@@ -239,8 +239,8 @@ def answer(path: str, lat: float, lon: float, now: float, aircraft):
     return 404, "application/json", b'{"msg":"the mock has nothing here"}', "unknown"
 
 
-# A plane's photo as Planespotters.net's CDN serves it (photos.h): a progressive JPEG, as theirs are, the size of their
-# regular thumbnail (200 x 133), of a made-up plane.
+# An aircraft's photo as Planespotters.net's CDN serves it (photos.h): a progressive JPEG, as theirs are, the size of their
+# regular thumbnail (200 x 133), of a made-up aircraft.
 PHOTO_JPEG = base64.b64decode(
     "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxO"
     "UlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09P"
@@ -266,7 +266,7 @@ PHOTO_JPEG = base64.b64decode(
 
 
 def photo(hex_code: str) -> dict:
-    """Planespotters.net's answer for a plane: one photo, the same for every plane, with its page and photographer."""
+    """Planespotters.net's answer for an aircraft: one photo, the same for every aircraft, with its page and photographer."""
     hex_code = hex_code.strip().upper()
     return {"photos": [{"id": "000001",
                         "thumbnail": {"src": f"https://cdn.planespotters.net/mock/{hex_code}_t.jpg",
@@ -278,7 +278,7 @@ def photo(hex_code: str) -> dict:
 
 
 def routeset(body: bytes, lat: float, lon: float) -> list:
-    """adsb.lol's routes for the planes asked: the mock's own flight from its airport to one 300 NM away, the others
+    """adsb.lol's routes for the aircraft asked: the mock's own flight from its airport to one 300 NM away, the others
     unknown."""
     planes = (json.loads(body or b"{}") or {}).get("planes") or []
     out = []
@@ -322,7 +322,7 @@ def post_answer(path: str, body: bytes, lat: float, lon: float):
 
 
 def write_fixtures(folder: str, lat: float = 40.6413, lon: float = -73.7781, now: float = 1793347800):
-    """Each service's answer as a file, for the host tests to read with the screen's own parsers (tests/run.sh)."""
+    """Each service's answer as a file, for the host tests to read with the Skyscope's own parsers (tests/run.sh)."""
     import os
 
     os.makedirs(folder, exist_ok=True)

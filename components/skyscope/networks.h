@@ -1,6 +1,6 @@
 #pragma once
-// The Wi-Fi networks the screen knows, first choice first (wifi_list.h), kept in the preferences and handed to
-// ESPHome as its networks, each with a priority by its place, so the screen joins whichever is in reach when it starts
+// The Wi-Fi networks the Skyscope knows, first choice first (wifi_list.h), kept in the preferences and handed to
+// ESPHome as its networks, each with a priority by its place, so the Skyscope joins whichever is in reach when it starts
 // or loses the one it is on. ESPHome's own saved network is kept as the first choice, so its setup page and Improv go
 // on as they did: a network given there joins the list first.
 //

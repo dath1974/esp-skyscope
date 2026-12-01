@@ -1,8 +1,8 @@
 #pragma once
-// Finding a place typed on the screen's own keyboard, as the web page finds one (page.h): an airport's code (KJFK, JFK)
+// Finding a place typed on the Skyscope's own keyboard, as the web page finds one (page.h): an airport's code (KJFK, JFK)
 // in the FAA's airport data first; an airport's name (Teterboro Airport) there too; then anything at all in
 // OpenStreetMap's Nominatim. The worker asks (worker.cpp), here only the addresses and what the answers say. Nominatim
-// asks for an application's own User-Agent and at most a request a second, and for nothing as you type: the screen asks
+// asks for an application's own User-Agent and at most a request a second, and for nothing as you type: the Skyscope asks
 // once for each search a person starts, with its User-Agent, and shows OpenStreetMap's credit beside what it found.
 #include <ArduinoJson.h>
 
@@ -19,12 +19,12 @@
 namespace sky::places {
 using keyboard::trimmed;
 
-// A place found: where, the name the screen shows for it (an airport's code, else the first part of its name, at most
+// A place found: where, the name the Skyscope shows for it (an airport's code, else the first part of its name, at most
 // 40 bytes as the settings take it), the whole of what the source calls it, and the source.
 struct Found {
   double lat = 0, lon = 0;
   std::string name, detail, source;
-  std::string title;  // what the list calls it, when not its name (where the screen is: by radio, by network)
+  std::string title;  // what the list calls it, when not its name (where the Skyscope is: by radio, by network)
   bool airport = false;
 };
 constexpr size_t MOST_FOUND = 6;
@@ -101,14 +101,14 @@ inline std::string named_url(const std::string &q) {
          "&outFields=IDENT,ICAO_ID,NAME,SERVCITY,STATE&where=" + encoded(where);
 }
 
-// Names in English, where OpenStreetMap has one: the screen's fonts hold only Latin letters, and a place's own name
+// Names in English, where OpenStreetMap has one: the Skyscope's fonts hold only Latin letters, and a place's own name
 // in its own script (Naypyidaw's in Burmese) would show as a row of boxes.
 inline std::string nominatim_url(const std::string &q) {
   return "https://nominatim.openstreetmap.org/search?format=json&limit=6&extratags=1&accept-language=en&q=" +
          encoded(trimmed(q));
 }
 
-// Whether the screen's fonts can write `s`: Latin letters (each board's fonts are Google's Latin set) and the common
+// Whether the Skyscope's fonts can write `s`: Latin letters (each board's fonts are Google's Latin set) and the common
 // punctuation (dashes, curly quotes); nothing from U+0250 on, where the other scripts begin.
 inline bool latin(const std::string &s) {
   for (size_t i = 0; i < s.size(); i += keyboard::char_length((unsigned char) s[i])) {
@@ -188,7 +188,7 @@ inline bool read_nominatim(const char *text, size_t length, const std::string &q
     else if (airport && !tagged.empty()) f.name = tagged;
     else f.name = trimmed(f.detail.substr(0, f.detail.find(',')));
     f.name = keyboard::clipped(f.name, MOST_NAME);
-    // A place the screen could not write is no use to pick: left out.
+    // A place the Skyscope could not write is no use to pick: left out.
     if (f.name.empty() || !latin(f.name)) continue;
     out.push_back(f);
     if (out.size() >= MOST_FOUND) break;
@@ -205,9 +205,9 @@ inline std::vector<Found> in_order(const std::vector<Found> &named, const std::v
   return out;
 }
 
-// ---------------------------------------------------------------- where the screen is
+// ---------------------------------------------------------------- where the Skyscope is
 
-// Where the screen's internet address is, from freeipapi.com: asked only when someone asks where the screen is (a
+// Where the Skyscope's internet address is, from freeipapi.com: asked only when someone asks where the Skyscope is (a
 // search with nothing typed), never by itself. Its free service takes no key, allows any use and up to 60 requests a
 // minute; it puts a town to an address at best, and a provider's address may be a town or two away, or farther.
 inline const char *const IP_PLACE_URL = "https://free.freeipapi.com/api/v1/json";
@@ -241,14 +241,14 @@ inline bool read_ip_place(const char *text, size_t length, JsonDocument &doc, Fo
     parts += (parts.empty() ? "" : ", ") + part;
   }
   out.title = "Network-based location";
-  // A provider's address is often in a town nearby, not the screen's own: said, so the place is checked before use.
+  // A provider's address is often in a town nearby, not the Skyscope's own: said, so the place is checked before use.
   out.detail = (parts.empty() ? "Somewhere" : parts) + ", from the internet address: often a town or two off";
   out.source = "freeipapi.com";
   return true;
 }
 
-// The place the radio's planes put the screen at (locate.h), as a place to pick: no name of its own, so the screen
-// shows its coordinates; how many planes it came from and about how far out it may be, in the screen's units.
+// The place the radio's aircraft put the Skyscope at (locate.h), as a place to pick: no name of its own, so the Skyscope
+// shows its coordinates; how many aircraft it came from and about how far out it may be, in the Skyscope's units.
 inline Found radio_place(const locate::Fix &fix, bool metric) {
   Found out;
   out.title = "Radio-based location";
@@ -256,16 +256,16 @@ inline Found radio_place(const locate::Fix &fix, bool metric) {
   out.lon = fix.lon;
   char words[96];
   const double far = metric ? fix.within_nm * 1.852 : fix.within_nm;
-  std::snprintf(words, sizeof(words), "%.3f, %.3f: from %u planes heard, within about %.0f %s", fix.lat, fix.lon,
+  std::snprintf(words, sizeof(words), "%.3f, %.3f: from %u aircraft heard, within about %.0f %s", fix.lat, fix.lon,
                 (unsigned) fix.planes, std::ceil(far), metric ? "km" : "NM");
   out.detail = words;
-  out.source = "this screen's radio";
+  out.source = "this Skyscope's radio";
   return out;
 }
 
-// Why the radio offers no place yet: the planes it has heard with a position, and how many it needs.
+// Why the radio offers no place yet: the aircraft it has heard with a position, and how many it needs.
 inline std::string radio_waiting(size_t heard) {
   return "The radio has heard " + std::to_string(heard) + " of the " + std::to_string(locate::FEWEST_PLANES) +
-         " planes it needs to say where the screen is";
+         " aircraft it needs to say where the Skyscope is";
 }
 }  // namespace sky::places

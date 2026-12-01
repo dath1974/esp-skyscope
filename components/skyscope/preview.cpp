@@ -3,19 +3,19 @@
 // close together (as for a pan) for one, and goes from one to two and back as they move, so the gesture follows one
 // finger or two, and carries on without a jump when their count changes.
 //
-// When the fingers start, what the glass shows (the map, its planes and their labels) is taken as one picture, and
+// When the fingers start, what the glass shows (the map, its aircraft and their labels) is taken as one picture, and
 // while they move that picture is drawn into the map's canvas larger, smaller or shifted as the new view would show it;
-// the live planes are hidden and nothing is downloaded. Once the fingers have been off the glass for SETTLE_MS the
-// view is planned, once, and its tiles and planes asked for as for any other place and range; a second gesture before
+// the live aircraft are hidden and nothing is downloaded. Once the fingers have been off the glass for SETTLE_MS the
+// view is planned, once, and its tiles and aircraft asked for as for any other place and range; a second gesture before
 // then costs nothing more. The picture stays until the new view's frame is whole (skyscope.cpp update_frame_), and
-// the live planes come back with it. A bar along the bottom edge offers Cancel and Save for PREVIEW_MS, and drops the
+// the live aircraft come back with it. A bar along the bottom edge offers Cancel and Save for PREVIEW_MS, and drops the
 // view when it runs out. Save keeps the place and range (the place's name too, where the middle hardly moved); the
 // settings are stored only then.
 //
 // LVGL is told of the first finger only (ESPHome's touch listener), so it would read the first finger of a pinch as a
 // tap, a long press or a drag along the brightness strip: from the moment a gesture starts until all fingers are up,
 // the map's taps are not taken. A drag pans only where it starts on the map itself, not on the brightness strip, a
-// plane's card, the bar or the strip along the bottom (whose swipes change the map, swipe.cpp); and only past
+// aircraft's card, the bar or the strip along the bottom (whose swipes change the map, swipe.cpp); and only past
 // PAN_MM, so a tap that wavers is still a tap.
 #include "skyscope.h"
 
@@ -129,8 +129,8 @@ bool Skyscope::freeze_() {
     ESP_LOGW(TAG, "No PSRAM for the picture");
     return false;
   }
-  // The map and its planes as the glass shows them, without what lies over them (the status line, the credits, a
-  // plane's card, the brightness level, the bar), which stays where it is as the picture moves.
+  // The map and its aircraft as the glass shows them, without what lies over them (the status line, the credits, a
+  // aircraft's card, the brightness level, the bar), which stays where it is as the picture moves.
   lv_obj_t *over[] = {status_, credit_, card_, level_, preview_bar_};
   bool shown[5];
   for (size_t i = 0; i < 5; ++i) {
@@ -155,7 +155,7 @@ void Skyscope::draw_frozen_() {
   frozen_dirty_ = false;
   drawn_frozen_at_ = millis();
   if (!frozen_ || !frozen_shown_ || !canvas_buffer_) return;
-  // The ground where the picture does not reach: the radar's, or the screen's own color.
+  // The ground where the picture does not reach: the radar's, or the Skyscope's own color.
   const uint32_t ground = shown_().map == RADAR ? colors::tint(settings_.tint).ground : chrome_().card;
   pinch::stretch(frozen_, canvas_buffer_, width_, height_, pinch::transform(frozen_view_, target_view_),
                  lv_color_to_u16(lv_color_hex(ground)), frozen_columns_);
@@ -202,15 +202,15 @@ void Skyscope::end_pinch_() {
 void Skyscope::settle_preview_() {
   settle_at_ = 0;
   if (following_()) {
-    // Following a plane: the fingers choose the range and the view's middle, and the place stays as it was. The view
-    // goes on following the plane after (follow_tick_).
+    // Following an aircraft: the fingers choose the range and the view's middle, and the place stays as it was. The view
+    // goes on following the aircraft after (follow_tick_).
     Settings s = settings_;
     s.range_nm = pinch::range_nm(target_view_);
     follow::Center c = center_;
     c.lat = target_view_.lat;
     c.lon = target_view_.lon;
     use_view_(s, &c);
-    ESP_LOGD(TAG, "Previewing %d NM around the plane followed", s.range_nm);
+    ESP_LOGD(TAG, "Previewing %d NM around the aircraft followed", s.range_nm);
     return;
   }
   Settings s = settings_;
@@ -269,7 +269,7 @@ void Skyscope::end_preview_(bool keep) {
   s.lon = held_.lon;
   s.range_nm = held_.range_nm;
   s.place = held_.place;
-  // Following a plane: its view's middle as it was too, if it is still following that plane.
+  // Following an aircraft: its view's middle as it was too, if it is still following that aircraft.
   const bool same = held_center_.on && center_.on && held_center_.hex == center_.hex;
   use_view_(s, same ? &held_center_ : nullptr);
   ESP_LOGD(TAG, "Dropped");

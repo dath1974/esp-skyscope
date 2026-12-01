@@ -54,12 +54,12 @@ CONF_MEDIA_PLAYER = "media_player"
 
 skyscope_ns = cg.esphome_ns.namespace("skyscope")
 Skyscope = skyscope_ns.class_("Skyscope", cg.Component)
-# An alert (sightings.h): a watched plane come into range, or a plane squawking an emergency. Its variables: `kind`
-# ("watched" or "emergency"), `name` (the plane's callsign or registration) and `text` (in words).
+# An alert (sightings.h): a watched aircraft come into range, or an aircraft squawking an emergency. Its variables: `kind`
+# ("watched" or "emergency"), `name` (the aircraft's callsign or registration) and `text` (in words).
 AlertTrigger = skyscope_ns.class_(
     "AlertTrigger", automation.Trigger.template(cg.std_string, cg.std_string, cg.std_string)
 )
-# The Wi-Fi networks the screen knows, first choice first (networks.h): a component of its own, started just after
+# The Wi-Fi networks the Skyscope knows, first choice first (networks.h): a component of its own, started just after
 # Wi-Fi.
 Networks = skyscope_ns.class_("Networks", cg.Component)
 CONF_NETWORKS_ID = "networks_id"
@@ -105,20 +105,20 @@ CONFIG_SCHEMA = cv.Schema(
         cv.GenerateID(CONF_WEB_SERVER_BASE_ID): cv.use_id(WebServerBase),
         # The LVGL component whose rotation the settings page sets.
         cv.GenerateID(CONF_LVGL_ID): cv.use_id(LvglComponent),
-        # The glass's density: every size on the screen is worked out from it.
+        # The glass's density: every size on the glass is worked out from it.
         cv.Optional(CONF_DPI, default=200.0): cv.float_range(min=80, max=600),
         # How many pixels of the glass one map tile pixel takes by default: 2 on a dense glass, so a map's words can be read.
         cv.Optional(CONF_TILE_SCALE, default=1): cv.int_range(min=1, max=2),
         cv.Required(CONF_FONT_SMALL): cv.use_id(font.Font),
         cv.Required(CONF_FONT_LABEL): cv.use_id(font.Font),
         cv.Required(CONF_FONT_TITLE): cv.use_id(font.Font),
-        # The screen's name under the emblem at the start (splash.cpp): a large font that needs only its letters.
+        # The Skyscope's name under the emblem at the start (splash.cpp): a large font that needs only its letters.
         # Without one the name is in the title's font.
         cv.Optional(CONF_FONT_SPLASH): cv.use_id(font.Font),
         # Tile servers and ADS-B exchanges ask that a client says who it is; esp-skyscope/<version> (+<the project's
         # page>) unless set.
         cv.Optional(CONF_USER_AGENT): cv.string_strict,
-        # The name of the Wi-Fi network the screen opens to be set up (wifi: ap: ssid), for the screen to show.
+        # The name of the Wi-Fi network the Skyscope opens to be set up (wifi: ap: ssid), for the Skyscope to show.
         cv.Optional(CONF_SETUP_NETWORK, default=""): cv.string,
         cv.Optional(CONF_BRIGHTNESS_OUTPUT): cv.use_id(output.FloatOutput),
         # A panel with its own memory (a QSPI AMOLED) whose tearing signal reaches a GPIO: each frame waits for it, so
@@ -133,10 +133,10 @@ CONFIG_SCHEMA = cv.Schema(
         # Firmware from the internet (an http_request update): the web page shows it and installs it.
         cv.Optional(CONF_UPDATE_ID): cv.use_id(HttpRequestUpdate),
         # The Wi-Fi chip's own firmware, carried in this one (an esp32_hosted update, type embedded): installed at once
-        # whenever the chip runs another, with the screen saying so.
+        # whenever the chip runs another, with the Skyscope saying so.
         cv.Optional(CONF_COPROCESSOR_UPDATE_ID): cv.use_id(UpdateEntity),
         # An RTL-SDR stick (RTL2832U with an R820T or R820T2 tuner) on the board's USB port, listening at 1090 MHz
-        # (radio.h): a source of planes of the screen's own. It needs a high-speed USB host, which only the ESP32-P4
+        # (radio.h): a source of aircraft of the Skyscope's own. It needs a high-speed USB host, which only the ESP32-P4
         # has. `gain` is the tuner's in dB (up to 49.6; "auto" for its own AGC), `ppm` the stick's crystal error.
         cv.Optional(CONF_RADIO): cv.All(
             cv.Schema(
@@ -177,12 +177,12 @@ CONFIG_SCHEMA = cv.Schema(
         ),
         # Touches and what the glass shows over the API (probe.cpp), for tests/device_test.py. Anyone on the network
         # can use them, as they can the settings.
-        # A speaker of the board's for the screen's own sounds (sound.h): one source of a mixer at 48 kHz, 16-bit
-        # mono. And the media player that shares the speaker, whose volume is the screen's volume.
+        # A speaker of the board's for the Skyscope's own sounds (sound.h): one source of a mixer at 48 kHz, 16-bit
+        # mono. And the media player that shares the speaker, whose volume is the Skyscope's volume.
         cv.Optional(CONF_SPEAKER): cv.use_id(Speaker),
         cv.Optional(CONF_MEDIA_PLAYER): cv.use_id(MediaPlayer),
         cv.Optional(CONF_TEST_API, default=True): cv.boolean,
-        # A plane's route from hexdb.io where adsb.lol has none (follow.h). hexdb.io publishes no terms, and credits
+        # An aircraft's route from hexdb.io where adsb.lol has none (follow.h). hexdb.io publishes no terms, and credits
         # route data its owners ask is not copied without their leave: turn it off in firmware given to others until
         # hexdb.io says it may be used so.
         cv.Optional(CONF_HEXDB_ROUTES, default=True): cv.boolean,
@@ -195,7 +195,7 @@ CONFIG_SCHEMA = cv.Schema(
 
 
 def _final_validate(config):
-    # The LVGL parts the screen builds in C++, which ESPHome otherwise leaves out when no YAML widget names them. Done
+    # The LVGL parts the Skyscope builds in C++, which ESPHome otherwise leaves out when no YAML widget names them. Done
     # while validating, before LVGL writes its configuration.
     from esphome.components.lvgl import defines as lvgl_defines
 
@@ -302,7 +302,7 @@ async def to_code(config):
         out = await cg.get_variable(config[CONF_BRIGHTNESS_OUTPUT])
         cg.add(var.set_brightness_output(out))
 
-    # HTTPS straight from the screen: ESP-IDF's HTTP client and TLS, which ESPHome leaves out unless asked, and the full
+    # HTTPS straight from the Skyscope: ESP-IDF's HTTP client and TLS, which ESPHome leaves out unless asked, and the full
     # bundle of root certificates (tile servers and exchanges sit behind several CAs).
     esp32.include_builtin_idf_component("esp_http_client")
     esp32.include_builtin_idf_component("esp-tls")
@@ -323,8 +323,8 @@ async def to_code(config):
     cg.add_library("JPEGDEC", "1.8.4", "https://github.com/bitbank2/JPEGDEC#1.8.4")
     esp32.add_idf_component(name="espressif/esp-dsp", ref="1.8.2")
     # Ordinary allocations of 4 KB and more in PSRAM: ESPHome leaves PSRAM to code that asks for it by name, so every
-    # list, string and decoder's state shared some 300 KB of internal RAM, and with 35 planes on a map an allocation
-    # failed and aborted the screen. Smaller allocations stay internal (fast); task stacks, Wi-Fi, lwIP and TLS allocate
+    # list, string and decoder's state shared some 300 KB of internal RAM, and with 35 aircraft on a map an allocation
+    # failed and aborted the Skyscope. Smaller allocations stay internal (fast); task stacks, Wi-Fi, lwIP and TLS allocate
     # internal RAM by name and keep it, and 32 KB of it is held back for them.
     esp32.add_idf_sdkconfig_option("CONFIG_SPIRAM_USE_CAPS_ALLOC", False)
     esp32.add_idf_sdkconfig_option("CONFIG_SPIRAM_USE_MALLOC", True)

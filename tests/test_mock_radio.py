@@ -1,5 +1,5 @@
 """tests/mock_radio.py: the messages written as the standards (and "The 1090 Megahertz Riddle"'s examples) have them.
-The screen's own decoder reads them back in the host tests (test_host.cpp test_mock_radio)."""
+The Skyscope's own decoder reads them back in the host tests (test_host.cpp test_mock_radio)."""
 
 import unittest
 
@@ -38,7 +38,7 @@ class Messages(unittest.TestCase):
         kinds = lambda p, odd: [(int(m[:2], 16) >> 3, int(m[8:10], 16) >> 3 if len(m) == 28 else None)
                                 for m in r.messages(p, odd)]
         self.assertEqual(kinds(r.SAMPLES[0], False), [(17, 4), (17, 11), (17, 19), (5, None)])
-        # An emergency besides, and no identification for a plane without a callsign.
+        # An emergency besides, and no identification for an aircraft without a callsign.
         self.assertIn((17, 28), kinds(r.SAMPLES[1], True))
         self.assertNotIn((17, 4), kinds(r.SAMPLES[4], False))
         # Even then odd.

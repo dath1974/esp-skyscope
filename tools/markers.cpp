@@ -1,8 +1,8 @@
-// A sheet of every kind of aircraft as the screen draws it (shapes.h, sprites.h), to look at without a screen:
+// A sheet of every kind of aircraft as the Skyscope draws it (shapes.h, sprites.h), to look at without a Skyscope:
 //
 //     make test-markers       (writes tests/build/markers.png)
 //
-// A row a kind: at the screen's size and a watched plane's, then large at eight headings. Dark on light, as on a map.
+// A row a kind: at the Skyscope's size and a watched aircraft's, then large at eight headings. Dark on light, as on a map.
 #include <cstdint>
 #include <cstdio>
 #include <string>

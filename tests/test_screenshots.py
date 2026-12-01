@@ -1,4 +1,4 @@
-"""tools/screenshots.py without a screen: the picture the screen sends read right, the made-up sky where it should be,
+"""tools/screenshots.py without a Skyscope: the picture the Skyscope sends read right, the made-up sky where it should be,
 what this machine answers in the world's place, and the scenes all known."""
 
 import json
@@ -98,7 +98,7 @@ class MadeUpSky(unittest.TestCase):
             sky.started -= later
             planes = sky.aircraft()
             self.assertGreaterEqual(len(planes), 12)
-            self.assertEqual(len({p["hex"] for p in planes}), len(planes), "each plane its own address")
+            self.assertEqual(len({p["hex"] for p in planes}), len(planes), "each aircraft its own address")
             for p in planes:
                 self.assertLess(screenshots.dist_nm(lat, lon, p["lat"], p["lon"]), 60, p["flight"])
                 self.assertTrue(0 <= p["track"] < 360 and p["alt_baro"] >= 0, p)
@@ -126,7 +126,7 @@ class MadeUpSky(unittest.TestCase):
 
 
     def test_places_their_own_addresses(self):
-        # A radio moved from one place to the next never takes a plane of one for another's.
+        # A radio moved from one place to the next never takes an aircraft of one for another's.
         jfk = {p["hex"] for p in self.sky("KJFK").aircraft()}
         sea = {p["hex"] for p in self.sky("KSEA").aircraft()}
         self.assertFalse(jfk & sea)
@@ -151,7 +151,7 @@ class MadeUpSky(unittest.TestCase):
 
 
 class TheWorld(unittest.TestCase):
-    """What this machine answers while the screen is sent here (Studio), without a network: nothing is passed on."""
+    """What this machine answers while the Skyscope is sent here (Studio), without a network: nothing is passed on."""
 
     def setUp(self):
         self.studio = screenshots.Studio(0)

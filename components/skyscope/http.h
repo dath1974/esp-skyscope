@@ -63,7 +63,7 @@ inline std::string diverted(const std::string &url, const std::string &origin) {
   if (origin.empty() || url.rfind(HTTPS, 0) != 0) return url;
   return origin + "/" + url.substr(sizeof(HTTPS) - 1);
 }
-// Every request to `origin` from now on ("" for none). Set as the screen starts, before the worker asks for anything.
+// Every request to `origin` from now on ("" for none). Set as the Skyscope starts, before the worker asks for anything.
 void divert_to(const std::string &origin);
 
 // Closes the connections no request used for `idle_ms`: the feed's stays open (it is asked every few seconds), a tile

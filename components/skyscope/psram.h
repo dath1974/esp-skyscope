@@ -1,7 +1,7 @@
 #pragma once
 // An allocator for the standard containers that keeps their contents in PSRAM: for records that grow with the sky (a
-// plane's trail), each too small for ESP-IDF to put there by itself (under CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL), which
-// together take more internal RAM than the screen can spare. A plain malloc on a PC, where the host tests build it.
+// aircraft's trail), each too small for ESP-IDF to put there by itself (under CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL), which
+// together take more internal RAM than the Skyscope can spare. A plain malloc on a PC, where the host tests build it.
 #include <cstddef>
 #include <cstdlib>
 

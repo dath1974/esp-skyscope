@@ -1,32 +1,32 @@
 #!/usr/bin/env python3
-"""Tests on a real screen, over its web API: what the host tests cannot reach (the web server, the settings as the
-screen keeps them, its own HTTP client, its memory as it runs).
+"""Tests on a real Skyscope, over its web API: what the host tests cannot reach (the web server, the settings as the
+Skyscope keeps them, its own HTTP client, its memory as it runs).
 
     tests/device_test.py <address> [--port N] [--no-touch] [--maps] [--reboot] [--sleep] [--mock [--install IMAGE]]
     tests/device_test.py <address> [--port N] --soak MINUTES [--churn MINUTES] [--asleep MINUTES]
     tests/device_test.py <address> --public
     tests/device_test.py <address> --restore
 
-Every run but --public is against a mock this script serves (tests/mock_feed.py, port 8095 or --port: screens tested at
+Every run but --public is against a mock this script serves (tests/mock_feed.py, port 8095 or --port: Skyscopes tested at
 once each need their own, and their own run of this script), and asks nothing of a
-public service, so it goes the same way every time and on every board: the screen is sent to the mock (the test API's
+public service, so it goes the same way every time and on every board: the Skyscope is sent to the mock (the test API's
 /api/test {"divert": ...}, which restarts it), where every request it makes of a public service (all HTTPS) goes, as
 /<server>/<path>, until the end,
 when it is sent back (another restart). The mock stands in for the ADS-B exchanges, every map's tiles, the FAA's
 airspace, runways and airports, the weather and the weather radar, place search and the update server
-(tests/mock_services.py says what each answers), and the run checks that it answered every request. The screen is
-set to a test place (New York JFK) and the mock's receiver. It needs the test API (`test_api: true`), and the screen
+(tests/mock_services.py says what each answers), and the run checks that it answered every request. The Skyscope is
+set to a test place (New York JFK) and the mock's receiver. It needs the test API (`test_api: true`), and the Skyscope
 must reach this machine (WSL: networkingMode=mirrored).
 
 --public is the other way around: the public services themselves, each asked at the test place, to know they still
-answer as the screen expects (what the mock stands in for). It is not repeatable (the sky and the services change), and
+answer as the Skyscope expects (what the mock stands in for). It is not repeatable (the sky and the services change), and
 needs no test API but for the weather page.
 
 Every setting it changes is put back at the end, pass or fail: they are kept first in tests/build/settings-<address>.json
-(on this machine only, never printed), asked back several times, and if the screen still does not take them, the file
-stays for --restore to put back (which sends the screen back from the mock too).
+(on this machine only, never printed), asked back several times, and if the Skyscope still does not take them, the file
+stays for --restore to put back (which sends the Skyscope back from the mock too).
 
-It never prints the screen's place. Python's standard library only. Nothing here installs firmware but --install.
+It never prints the Skyscope's place. Python's standard library only. Nothing here installs firmware but --install.
 
 - always: the page, the settings (round trip, wrong values refused and nothing changed), status, aircraft, the debug
   switch, unknown paths; the mock's airspace (a Class B, C and two D, three runways): exactly that read near, the
@@ -39,38 +39,38 @@ It never prints the screen's place. Python's standard library only. Nothing here
   (the mock's town), shown when picked and not applied; the Wi-Fi list finds networks and goes back; another
   appearance rebuilds the menu in its colors; Check asks the update server, and Install takes a second tap (never
   given); the pages' keys at the menu's top, a switch, and the factory reset asking first (never answered yes); the
-  tour asked for, a step done by its touch, and ended; a tap on a plane opens its card and a second closes it; a tap on the map shows the screen's address; a drag
+  tour asked for, a step done by its touch, and ended; a tap on an aircraft opens its card and a second closes it; a tap on the map shows the Skyscope's address; a drag
   up the right edge brightens it; a swipe along the bottom changes the map and one back undoes it; a swipe up opens
   the weather page, whose tabs fill in with the mock's station; the weather radar's scan and its loop;
 - --maps: each map in turn, every tile drawn without an error, asked of that map's own server, and memory after;
-- --reboot: a restart keeps every setting, and the screen still sent to the mock;
+- --reboot: a restart keeps every setting, and the Skyscope still sent to the mock;
 - --sleep: the screen goes off after a minute without a touch, and the touch that wakes it is no tap; with it off,
   the receiver still asked at its pace and nothing else asked for, an exchange no more often than every
-  sleep_refresh_s, nothing with sleep_poll unset, and the planes at once when it comes on; an alert taken but the
+  sleep_refresh_s, nothing with sleep_poll unset, and the aircraft at once when it comes on; an alert taken but the
   screen dark and quiet without alert_wake; with it, an emergency turning the screen on with its sound and dark again
-  by itself; with alert_awake, a watched plane keeping it on while in range, and the screen-off timer waiting for an
+  by itself; with alert_awake, a watched aircraft keeping it on while in range, and the screen-off timer waiting for an
   emergency in range;
-- --mock: the mock's receiver: the planes it lists are the ones the screen keeps, each where it should be on the
-  glass; the filters, the most shown and watched planes, a plane's card in both units; 600 planes at once; and every
+- --mock: the mock's receiver: the aircraft it lists are the ones the Skyscope keeps, each where it should be on the
+  glass; the filters, the most shown and watched aircraft, an aircraft card in both units; 600 aircraft at once; and every
   failure a feed can have (refusals with Retry-After or a quota's end, a pace, a server error, an answer cut short,
   broken JSON, too big, too slow, no answer, no list, a web page, nothing, not found, forbidden), each waited out as
   long as it should be and recovered from; good answers in chunks or redirected; an altitude floor and a shorter
-  range; an empty sky (and a card whose plane went); a plane flying at its speed; odd entries (wrong types,
-  duplicates, UTF-8 past a field's length, places off the earth); 4500 planes in 600 KB; a receiver that cannot be
+  range; an empty sky (and a card whose aircraft went); an aircraft flying at its speed; odd entries (wrong types,
+  duplicates, UTF-8 past a field's length, places off the earth); 4500 aircraft in 600 KB; a receiver that cannot be
   found, then corrected; falling back to an exchange (the mock's) and coming back; and a receiver with no address.
   Then the mock as the update server (the test API's {"source": url}): a release offered with its summary, none when
   it is the one running, an update server that fails (an error, broken JSON, no build for this chip, no download)
   said and got over; and installs that must fail (no image, no answer, cut short, a wrong digest, not an image), each
   said, the firmware running kept and another install possible after it;
 - --install IMAGE (with --mock): that firmware (a firmware.ota.bin of a build) installed from the mock: downloaded
-  whole, the screen restarted into it with every setting kept;
-- --soak (on its own; the other groups are not run): memory sampled for that long, the mock's 80 planes of every kind
+  whole, the Skyscope restarted into it with every setting kept;
+- --soak (on its own; the other groups are not run): memory sampled for that long, the mock's 80 aircraft of every kind
   circling the test place (so each symbol turns through every heading), two of them watched; failing if it keeps
-  falling or the screen restarts; with --churn, the view changed every so many minutes (every map, near and far, dark
+  falling or the Skyscope restarts; with --churn, the view changed every so many minutes (every map, near and far, dark
   and light), memory compared each time the first of them comes around again, and the records that grow as the
-  screen runs (the plane symbols' memory among them) checked for staying bounded; with --asleep, the screen off for
-  that long after each as long on, its planes still coming meanwhile;
-- --public: adsb.fi and adsb.lol answer with planes; the published release manifest is read and the screen finds the
+  screen runs (the aircraft symbols' memory among them) checked for staying bounded; with --asleep, the screen off for
+  that long after each as long on, its aircraft still coming meanwhile;
+- --public: adsb.fi and adsb.lol answer with aircraft; the published release manifest is read and the Skyscope finds the
   same version; the FAA's airspace and runways near, none of the runways far; every map drawn whole without a tile
   error; the weather radar's latest scan and its loop; the weather page, with each tab filled, for KJFK.
 """
@@ -101,7 +101,7 @@ class Screen:
         self.locked_at = 0.0  # when touches were last locked out, 0 while they are not
 
     def lock_touch(self, on: bool) -> bool:
-        """Touches on the glass off (on) or back on; true when the screen took it."""
+        """Touches on the glass off (on) or back on; true when the Skyscope took it."""
         try:
             ok = self.call("/api/test", {"lock_touch_s": TOUCH_LOCK_S if on else 0}, renew=False)[0] == 200
         except OSError:
@@ -145,7 +145,7 @@ class Run:
 
 
 class Slept(Exception):
-    """This machine slept during a run: what the screen did meanwhile (a feed it could not reach for hours, waited out
+    """This machine slept during a run: what the Skyscope did meanwhile (a feed it could not reach for hours, waited out
     for the longest) says nothing of it."""
 
 
@@ -172,12 +172,12 @@ def published_version(manifest: str) -> str:
 
 
 def own_manifest(firmware: dict) -> str:
-    """The manifest the screen asks, its board's own (/api/firmware's source)."""
+    """The manifest the Skyscope asks, its board's own (/api/firmware's source)."""
     return firmware.get("source", "")
 
 
 def differing(screen: Screen, original: dict) -> str:
-    """The settings that differ from `original`, by name only (never a value: one is the screen's place)."""
+    """The settings that differ from `original`, by name only (never a value: one is the Skyscope's place)."""
     now = screen.json("/api/settings")[1]
     return ", ".join(k for k in original if now.get(k) != original[k])
 
@@ -204,7 +204,7 @@ def test_basics(screen: Screen, run: Run, original: dict):
     run.check(status == 400 and answer == {"error": "body"}, "a body that is not JSON is refused")
     status, answer = screen.json("/api/settings", original)
     left = differing(screen, original)
-    run.check(status == 200 and not left, "every setting as the screen gave it is taken back",
+    run.check(status == 200 and not left, "every setting as the Skyscope gave it is taken back",
               f"HTTP {status} {answer}, differing: {left}")
 
     print("Status")
@@ -266,7 +266,7 @@ def test_firmware(screen: Screen, run: Run):
 
 
 class Glass:
-    """The screen's glass through /api/ui and /api/touch."""
+    """The Skyscope's glass through /api/ui and /api/touch."""
 
     def __init__(self, screen: Screen):
         self.screen = screen
@@ -279,7 +279,7 @@ class Glass:
         if status != 200:
             return False
         time.sleep(answer["ms"] / 1000)
-        # On a slow loop the screen draws a touch out (touch.h): until it has had all of it, and a loop or two after.
+        # On a slow loop the Skyscope draws a touch out (touch.h): until it has had all of it, and a loop or two after.
         wait_for(lambda: not self.ui().get("touching"), 15, 0.1)
         time.sleep(0.25)
         return True
@@ -343,7 +343,7 @@ class Glass:
         return None
 
     def clear_spot(self, ui: dict):
-        """A spot on the map with no plane within reach, away from the status line and the brightness strip."""
+        """A spot on the map with no aircraft within reach, away from the status line and the brightness strip."""
         w, h = ui["width"], ui["height"]
         best, far = None, 0
         for gx in range(1, 8):
@@ -419,8 +419,8 @@ def test_touch(screen: Screen, run: Run, original: dict, server=None):
     run.check(glass.close_menu("cancel"), "Cancel closes the menu")
     run.check(not differing(screen, original), "and what was typed is not applied", differing(screen, original))
 
-    # The place's Locate: where the screen is, the mock's town for its internet address (and on a screen with a radio,
-    # perhaps where its planes put it, which is never printed: it is the screen's place). One picked shows in the menu
+    # The place's Locate: where the Skyscope is, the mock's town for its internet address (and on a Skyscope with a radio,
+    # perhaps where its aircraft put it, which is never printed: it is the Skyscope's place). One picked shows in the menu
     # by its town, not applied; Cancel drops it.
     glass.open_menu()
     row = glass.reach_row("place", "edit")
@@ -460,14 +460,14 @@ def test_touch(screen: Screen, run: Run, original: dict, server=None):
             listed = wait_for(lambda: (lambda p: p if p and len(p["items"]) > 1 else None)(glass.menu().get("picker")), 15, 1)
             run.check(listed is not None, f"a scan finds networks ({len(listed['items']) - 1 if listed else 0})")
             run.check(glass.menu()["picker"]["items"][-1]["name"] == "Other network", "and offers one by its name")
-            # The networks the screen knows come first, numbered; with one there is nothing to move or forget.
+            # The networks the Skyscope knows come first, numbered; with one there is nothing to move or forget.
             known = screen.json("/api/networks")[1].get("networks", [])
             first = glass.menu()["picker"]["items"][0]
             run.check(len(known) >= 1 and first["name"].startswith("1. "), f"the known networks first ({len(known)})")
             if len(known) == 1:
                 run.check(not first.get("keys"), "one alone, with no keys to move or forget it")
             # A second, made up (it is never in reach, and goes again before the end): keys to move it and forget it,
-            # Forget taking a second tap. Nothing restarts, and the screen's own network stays first.
+            # Forget taking a second tap. Nothing restarts, and the Skyscope's own network stays first.
             fake = "skyscope-test-nowhere"
             screen.json("/api/networks", {"join": {"name": fake, "password": "not-a-real-one"}})
             time.sleep(0.5)
@@ -483,7 +483,7 @@ def test_touch(screen: Screen, run: Run, original: dict, server=None):
                       "a second known network, with keys up and Forget")
             if row:
                 # The second tap within Forget's 6 s, as a finger gives it: nothing waited for between the two but
-                # the first tap itself, and the menu once (a slow screen answers it slowly).
+                # the first tap itself, and the menu once (a slow Skyscope answers it slowly).
                 first = time.monotonic()
                 glass.tap_key(row["keys"][-1])
                 still = fake in screen.json("/api/networks")[1]["networks"]
@@ -541,7 +541,7 @@ def test_touch(screen: Screen, run: Run, original: dict, server=None):
     test_menu_keys(screen, run, glass, original)
     test_tour(screen, run, glass)
 
-    # A plane's card. One the feed drops as it is tapped (out of range, no longer heard) takes its card with it: then
+    # An aircraft card. One the feed drops as it is tapped (out of range, no longer heard) takes its card with it: then
     # another, a few times.
     for _ in range(3):
         ui = glass.ui()
@@ -554,15 +554,15 @@ def test_touch(screen: Screen, run: Run, original: dict, server=None):
         if ui.get("card") or any(q["id"] == p["id"] for q in ui["planes"]):
             break
         if ui["picked"]:
-            glass.tap(*glass.clear_spot(ui) or (10, 10))  # let go of the plane gone
+            glass.tap(*glass.clear_spot(ui) or (10, 10))  # let go of the aircraft gone
     if planes:
-        run.check(bool(ui.get("card")) and ui["picked"] != "", "a tap on a plane opens its card")
+        run.check(bool(ui.get("card")) and ui["picked"] != "", "a tap on an aircraft opens its card")
         glass.tap(p["x"], p["y"]) if ui["picked"] == p["id"] else glass.tap(*glass.clear_spot(ui) or (10, 10))
         run.check(not glass.ui().get("card"), "and a second tap closes it")
     else:
-        print("  (no plane on the glass to tap)")
+        print("  (no aircraft on the glass to tap)")
 
-    # The screen's address, at a tap on the map away from the planes.
+    # The Skyscope's address, at a tap on the map away from the aircraft.
     ui = glass.ui()
     spot = glass.clear_spot(ui)
     if spot:
@@ -570,7 +570,7 @@ def test_touch(screen: Screen, run: Run, original: dict, server=None):
         wait_for(lambda: "http://" not in glass.ui()["status"], 10, 0.5)
         glass.tap(*spot)
         run.check(wait_for(lambda: "http://" in glass.ui()["status"], 2, 0.2) is not None,
-                  "a tap on the map shows the screen's address")
+                  "a tap on the map shows the Skyscope's address")
         glass.tap(*spot)
     else:
         print("  (no clear spot on the map for a tap)")
@@ -583,14 +583,14 @@ def test_touch(screen: Screen, run: Run, original: dict, server=None):
     screen.json("/api/touch", {"gesture": "drag", "x": w - 8, "y": int(h * 0.8), "x1": w - 8, "y1": int(h * 0.3), "ms": 900})
     time.sleep(0.6)
     level = glass.ui().get("level")
-    wait_for(lambda: not glass.ui().get("touching"), 15, 0.2)  # lifted (it starts at the screen's next frame)
+    wait_for(lambda: not glass.ui().get("touching"), 15, 0.2)  # lifted (it starts at the Skyscope's next frame)
     time.sleep(0.5)
     after = screen.json("/api/settings")[1]["brightness"]
     run.check(level is not None, f"the level shows while it is dragged ({level})")
     run.check(after > 20, f"and the drag up brightens it (20% to {after}%)")
     screen.json("/api/settings", {"brightness": start})
 
-    # The volume strip, on a screen with a speaker: a drag down the left edge turns it down, and the sound request
+    # The volume strip, on a Skyscope with a speaker: a drag down the left edge turns it down, and the sound request
     # plays (heard or not, it is taken); without a speaker there is no sound to ask for.
     if screen.json("/api/status")[1].get("speaker"):
         start = screen.json("/api/settings")[1]["volume"]
@@ -641,7 +641,7 @@ def test_menu_keys(screen: Screen, run: Run, glass: Glass, original: dict):
         return
     glass.tap_key(m["keys"]["today"])
     page = wait_for(lambda: glass.ui().get("today"), 3, 0.3)
-    if run.check(page is not None, "Today's planes opens the day's tally"):
+    if run.check(page is not None, "Today's aircraft opens the day's tally"):
         glass.tap_key(page["close"])
         back = wait_for(lambda: "today" not in glass.ui() and glass.menu(), 3, 0.3)
         run.check(back is not None, "and Close goes back to the menu")
@@ -709,7 +709,7 @@ def test_tour(screen: Screen, run: Run, glass: Glass):
         t = wait_for(lambda: card("address"), 3, 0.3)
         if not run.check(t is not None and not t["done"], "Next goes on without the touch"):
             return
-        # A tap on the map below the card and its keys, away from the planes: the touch this step waits for.
+        # A tap on the map below the card and its keys, away from the aircraft: the touch this step waits for.
         ui = glass.ui()
         spots = [(int(ui["width"] * gx / 10), y) for gx in range(2, 8)
                  for y in range(t["next"]["y"] + 70, ui["height"] - 60, 30)]
@@ -799,13 +799,13 @@ def test_sleep(screen: Screen, run: Run, original: dict):
     screen.json("/api/settings", {"sleep_min": original["sleep_min"]})
 
 
-# The settings test_asleep changes, as a new screen has them.
+# The settings test_asleep changes, as a new Skyscope has them.
 ASLEEP_KEYS = ("feed", "fallback", "refresh_s", "sleep_min", "bedtime", "sleep_poll", "sleep_refresh_s", "alert_wake",
                "alert_awake", "watch", "volume", "sound_watched", "sound_emergency")
 
 
 def is_feed(request) -> bool:
-    """A request for planes: of the mock's receiver, or of an exchange it stands in for."""
+    """A request for aircraft: of the mock's receiver, or of an exchange it stands in for."""
     path = request[1]
     return path.split("?")[0].endswith("aircraft.json") or path.startswith(("/opendata.adsb.fi/", "/api.adsb.lol/v2/"))
 
@@ -818,10 +818,10 @@ def screen_off(screen: Screen, off: bool = True) -> bool:
 
 
 def test_asleep(screen: Screen, run: Run, original: dict, server):
-    """With the screen off: the planes still asked for (an exchange at its slower pace, the receiver at its own),
+    """With the screen off: the aircraft still asked for (an exchange at its slower pace, the receiver at its own),
     nothing else asked, none with the setting off, at once again when it comes on; an alert turning it on only where
-    asked, with its sound, and dark again after; and a watched plane in range keeping it on."""
-    print("Screen off: the planes and alerts")
+    asked, with its sound, and dark again after; and a watched aircraft in range keeping it on."""
+    print("Screen off: the aircraft and alerts")
     speaker = bool(screen.json("/api/status")[1].get("speaker"))
     ui = lambda: screen.json("/api/ui")[1]  # noqa: E731
     base = {"feed": "receiver", "fallback": False, "refresh_s": 5, "sleep_min": 0, "bedtime": False,
@@ -832,7 +832,7 @@ def test_asleep(screen: Screen, run: Run, original: dict, server):
         server.feed.set(scenario="fixed")
         if not run.check(screen.json("/api/settings", base)[0] == 200, "the settings for it taken"):
             return
-        # The receiver keeps its pace, and nothing but the planes is asked for.
+        # The receiver keeps its pace, and nothing but the aircraft is asked for.
         if not run.check(screen_off(screen), "the screen off (the test API)"):
             return
         since = time.time() + 2
@@ -841,7 +841,7 @@ def test_asleep(screen: Screen, run: Run, original: dict, server):
         planes = [r for r in log if is_feed(r)]
         # (The update server may be asked at any time: it is no fetch of the map's.)
         others = sorted({r[1].split("?")[0][:40] for r in log if not is_feed(r) and ".github.io" not in r[1]})
-        run.check(len(planes) >= 4, f"the receiver still asked at its pace: {len(planes)} in 30 s")
+        run.check(len(planes) >= 4, f"the receiver still asked at its pace: {len(aircraft)} in 30 s")
         run.check(not others, "and nothing else asked for", ", ".join(others))
         run.check(ui().get("asleep"), "still off")
 
@@ -857,23 +857,23 @@ def test_asleep(screen: Screen, run: Run, original: dict, server):
         at = time.time()
         run.check(screen_off(screen, False), "the screen on again")
         quick = wait_for(lambda: any(r[1].startswith("/opendata.adsb.fi/") for r in server.feed.log(at)), 8, 0.5)
-        run.check(quick is not None, "and the planes asked for at once")
+        run.check(quick is not None, "and the aircraft asked for at once")
         screen.json("/api/settings", {"feed": "receiver"})
 
-        # Off with the planes off: nothing asked.
+        # Off with the aircraft off: nothing asked.
         screen.json("/api/settings", {"sleep_poll": False})
         screen_off(screen)
         since = time.time() + 2
         time.sleep(20)
         planes = [r for r in server.feed.log(since) if is_feed(r)]
-        run.check(not planes, "with Planes while off unset, none asked", f"{len(planes)} asked")
+        run.check(not planes, "with Aircraft while off unset, none asked", f"{len(aircraft)} asked")
         screen.json("/api/settings", {"sleep_poll": True})
 
         # An alert with Wake for alerts unset: told (Home Assistant hears of it), the screen dark and quiet.
         before = ui()
         server.feed.set(scenario="watched")
         told = wait_for(lambda: (lambda u: u if u.get("alerts", 0) > before.get("alerts", 0) else None)(ui()), 20, 1)
-        run.check(told is not None, "a watched plane's alert taken with the screen off")
+        run.check(told is not None, "a watched aircraft's alert taken with the screen off")
         time.sleep(3)
         now = ui()
         run.check(now.get("asleep"), "and the screen stays off")
@@ -897,26 +897,26 @@ def test_asleep(screen: Screen, run: Run, original: dict, server):
             dark = wait_for(lambda: ui().get("asleep"), 45, 1)
             run.check(dark is not None, "and goes dark again by itself")
 
-        # On for alerts: a watched plane turns it on and keeps it on while it is in range; dark once it has gone.
+        # On for alerts: a watched aircraft turns it on and keeps it on while it is in range; dark once it has gone.
         server.feed.set(scenario="empty")
         screen.json("/api/settings", {"alert_awake": True})
         time.sleep(8)
         server.feed.set(scenario="watched")
         woke = wait_for(lambda: not ui().get("asleep"), 20, 0.5)
-        if run.check(woke is not None, "a watched plane turns it on"):
+        if run.check(woke is not None, "a watched aircraft turns it on"):
             time.sleep(35)
             run.check(not ui().get("asleep"), "and keeps it on while it is in range")
             server.feed.set(scenario="empty")
             run.check(wait_for(lambda: ui().get("asleep"), 25, 1) is not None, "dark once it has gone")
 
-        # On for alerts holds the screen-off timer: a watched plane in range, a minute and more without a touch.
+        # On for alerts holds the screen-off timer: a watched aircraft in range, a minute and more without a touch.
         screen.json("/api/settings", {"alert_wake": False, "sleep_min": 1})
         server.feed.set(scenario="fixed")  # N12345 is not watched here, but a 7700 is in range
         screen_off(screen, False)
         time.sleep(80)
         run.check(not ui().get("asleep"), "the screen-off timer waits while an emergency is in range")
         server.feed.set(scenario="empty")
-        run.check(wait_for(lambda: ui().get("asleep"), 25, 1) is not None, "and turns it off once the plane has gone")
+        run.check(wait_for(lambda: ui().get("asleep"), 25, 1) is not None, "and turns it off once the aircraft has gone")
     finally:
         server.feed.set(scenario="fixed")
         screen.json("/api/settings", {k: original[k] for k in ASLEEP_KEYS if k in original})
@@ -925,7 +925,7 @@ def test_asleep(screen: Screen, run: Run, original: dict, server):
 
 # ---------------------------------------------------------------- a mock receiver (mock_feed.py)
 
-TEST_PLACE = {"lat": 40.6413, "lon": -73.7781}  # New York JFK: the screen's own place is never used or shown
+TEST_PLACE = {"lat": 40.6413, "lon": -73.7781}  # New York JFK: the Skyscope's own place is never used or shown
 
 
 def own_address_toward(device: str) -> str:
@@ -937,8 +937,8 @@ def own_address_toward(device: str) -> str:
 
 
 def check_day(screen: Screen, run: Run):
-    """The day's tally, its log and the metrics, with the fixed planes in range: each name as the feed gave it, and the
-    screen still up after each. The names once pointed at memory freed before the reply was written, and the log's
+    """The day's tally, its log and the metrics, with the fixed aircraft in range: each name as the feed gave it, and the
+    Skyscope still up after each. The names once pointed at memory freed before the reply was written, and the log's
     download ran the web server's task out of stack and restarted the P4."""
     print("The day's tally, the log and the metrics")
 
@@ -946,13 +946,13 @@ def check_day(screen: Screen, run: Run):
         return isinstance(name, str) and len(name) <= 40 and name.isprintable() and not set(name) & set('{}')
 
     up = screen.json("/api/status")[1]["uptime_s"]
-    # The C172 10 NM south (mock_feed.FIXED), with its operator's name cut to the 40 letters the screen keeps. Waited
-    # for in the log, not the day's top lists: a plane is counted once a day, so on a screen that has been out in the
+    # The C172 10 NM south (mock_feed.FIXED), with its operator's name cut to the 40 letters the Skyscope keeps. Waited
+    # for in the log, not the day's top lists: an aircraft is counted once a day, so on a Skyscope that has been out in the
     # world the club's one sighting can sit below a dozen real operators and never be listed.
     c172_visit = wait_for(lambda: next((v for v in screen.json("/api/log?format=json")[1]["visits"]
                                         if v["hex"] == "a00003" and v["operator"].startswith("A FLYING CLUB")), None),
                           30, 2)
-    if not run.check(c172_visit is not None, "the day counts the fixed planes' types and operators"):
+    if not run.check(c172_visit is not None, "the day counts the fixed aircraft's types and operators"):
         return
     stats = screen.json("/api/stats")[1]
     run.check(len(stats["operators"]) >= 12 or any(o["name"].startswith("A FLYING CLUB") for o in stats["operators"]),
@@ -1004,7 +1004,7 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
     url = original["receiver_url"]  # the mock's (test_settings)
     glass = Glass(screen)
     try:
-        if glass.ui().get("asleep"):  # a screen that is off asks for nothing
+        if glass.ui().get("asleep"):  # a Skyscope that is off asks for nothing
             ui = glass.ui()
             glass.tap(ui["width"] // 2, ui["height"] // 2)
             time.sleep(1.5)
@@ -1012,13 +1012,13 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
                 "fallback": False, "refresh_s": 5, "most": 40, "alt_min": 0, "alt_max": 60000, "ground": False,
                 "watch": [{"id": "N12345", "color": "red"}], "track_s": 0, "sleep_min": 0, "bedtime": False,
                 "metric": False, "label": "callsign", "marker": "type",
-                "glide": False, "sweep": False}  # each plane where its report put it, for the geometry below
+                "glide": False, "sweep": False}  # each aircraft where its report put it, for the geometry below
         status, answer = screen.json("/api/settings", base)
-        if not run.check(status == 200, "the screen takes the receiver's address", str(answer)):
+        if not run.check(status == 200, "the Skyscope takes the receiver's address", str(answer)):
             return
         started = time.time()
         first = wait_for(lambda: feed.log(started), 30, 1)
-        if not run.check(first is not None, "and asks it", f"no request to {url} (can the screen reach this machine?)"):
+        if not run.check(first is not None, "and asks it", f"no request to {url} (can the Skyscope reach this machine?)"):
             return
         run.check(first[0][2].startswith("esp-skyscope/"), f"saying who it is ({first[0][2]})")
 
@@ -1030,14 +1030,14 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
 
         showable = {h for h, _, _, f in mock_feed.FIXED if f.get("alt_baro") != "ground"}  # not those on the ground
         got = wait_for(lambda: kept() if kept() == showable else None, 20, 1)
-        run.check(got is not None, "the planes kept are the ones that can be shown", f"{sorted(kept())}")
+        run.check(got is not None, "the aircraft kept are the ones that can be shown", f"{sorted(kept())}")
 
         # Each where it should be: the scope's middle is the place; north up; distances in proportion.
         ui = glass.ui()
         cx, cy = ui["width"] / 2, ui["height"] / 2
         p = wait_for(lambda: (lambda q: q if {"a00001", "a00002", "a00003", "a00004"} <= q.keys() else None)(placed()), 10)
         px_per_nm = ui["height"] / 2 / 15
-        if run.check(p is not None, "the planes are on the glass"):
+        if run.check(p is not None, "the aircraft are on the glass"):
             n5, e10, s10, w5 = p["a00001"], p["a00002"], p["a00003"], p["a00004"]
             px_per_nm = (s10["y"] - cy) / 10
             run.check(abs(n5["x"] - cx) <= 2 and n5["y"] < cy, f"5 NM north is straight up ({n5['x']:.0f}, {n5['y']:.0f})")
@@ -1048,7 +1048,7 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
             run.check(abs(ratio - 2) < 0.06, f"10 NM is twice as far as 5 ({ratio:.3f})")
             run.check(abs((e10["x"] - cx) - (s10["y"] - cy)) <= 2, "the same distance east as south")
 
-        # Each drawn as its kind: by its type, its class or its description; and every one an airliner as a plain plane.
+        # Each drawn as its kind: by its type, its class or its description; and every one an airliner as a plain aircraft.
         kinds = wait_for(lambda: (lambda q: q if len(q) >= len(showable) else None)(
             {i: p["kind"] for i, p in placed().items() if i in mock_feed.KINDS}), 10, 1) or {}
         wrong = {i: (k, mock_feed.KINDS[i]) for i, k in kinds.items() if k != mock_feed.KINDS[i]}
@@ -1057,13 +1057,13 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
         screen.json("/api/settings", {"marker": "plane"})
         plain = wait_for(lambda: (lambda q: q if q and all(p["kind"] == "airliner" for p in q.values()) else None)(placed()),
                          10, 1)
-        run.check(plain is not None, "as a plain plane marker, every one an airliner")
+        run.check(plain is not None, "as a plain aircraft marker, every one an airliner")
         screen.json("/api/settings", {"ground": True, "marker": "type"})
         veh = wait_for(lambda: placed().get("a00029"), 20, 1)
         run.check(veh is not None and veh["kind"] == "vehicle", "a service vehicle on the ground, as a vehicle")
         screen.json("/api/settings", {"ground": False})
 
-        # The filters, the most shown, and a watched plane.
+        # The filters, the most shown, and a watched aircraft.
         screen.json("/api/settings", {"ground": True})
         run.check(wait_for(lambda: "a00005" in placed(), 20, 1) is not None, "ground traffic when asked for")
         screen.json("/api/settings", {"ground": False, "alt_max": 20000})
@@ -1071,7 +1071,7 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
         run.check(gone is not None, "an altitude limit hides those above it, and those without an altitude")
         screen.json("/api/settings", {"alt_max": 60000, "most": 1})
         few = wait_for(lambda: (lambda q: q if len(q) == 2 else None)(placed()), 20, 1)
-        run.check(few is not None and "a00008" in few, "the most shown is the nearest one, and the watched plane too",
+        run.check(few is not None and "a00008" in few, "the most shown is the nearest one, and the watched aircraft too",
                   f"{sorted(placed())}")
         screen.json("/api/settings", {"most": 40})
         wait_for(lambda: "a00004" in placed(), 20, 1)
@@ -1081,7 +1081,7 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
         run.check(low is not None, "a floor hides those below it, and those without an altitude", f"{sorted(placed())}")
         screen.json("/api/settings", {"alt_min": 0})
 
-        # A shorter range: the far planes off the glass, the near ones further out, in proportion.
+        # A shorter range: the far aircraft off the glass, the near ones further out, in proportion.
         far = wait_for(lambda: placed().get("a00004"), 20, 1)
         screen.json("/api/settings", {"range_nm": 7})
         near = wait_for(lambda: (lambda q: q if "a00004" in q and not {"a00002", "a00003"} & q.keys() else None)(placed()),
@@ -1093,7 +1093,7 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
         screen.json("/api/settings", {"range_nm": 15})
         wait_for(lambda: {"a00002", "a00003"} <= placed().keys(), 20, 1)
 
-        # A plane's card, in both units.
+        # An aircraft card, in both units.
         p = placed().get("a00004")
         if p:
             glass.tap(p["x"], p["y"])
@@ -1115,7 +1115,7 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
                 screen.json("/api/settings", {"metric": False})
                 glass.tap(p["x"], p["y"])
 
-        # No aircraft at all: the glass emptied, a card whose plane is gone closed, and no error said.
+        # No aircraft at all: the glass emptied, a card whose aircraft is gone closed, and no error said.
         p = placed().get("a00001")
         if p:
             glass.tap(p["x"], p["y"])
@@ -1123,34 +1123,34 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
         emptied = wait_for(lambda: not placed() and not kept(), 20, 1)
         run.check(emptied is not None, "an empty sky empties the glass", f"{sorted(placed())}")
         ui = glass.ui()
-        run.check(not ui.get("card"), "and the card of a plane that is gone closes")
+        run.check(not ui.get("card"), "and the card of an aircraft that is gone closes")
         mine = next((f for f in screen.json("/api/status")[1]["feeds"] if f["feed"] == "receiver"), {})
         run.check(not mine.get("error") and not mine.get("waiting") and "again in" not in ui["status"],
                   f"and it is no error ({ui['status']})", json.dumps(mine))
         feed.set(scenario="fixed")
-        run.check(wait_for(lambda: kept() == showable, 20, 1) is not None, "the planes come back")
+        run.check(wait_for(lambda: kept() == showable, 20, 1) is not None, "the aircraft come back")
         if p and ui.get("picked"):
             glass.tap(*glass.clear_spot(glass.ui()) or (10, 10))
 
-        # A plane flying: further east on the glass at each report, at about its speed.
+        # An aircraft flying: further east on the glass at each report, at about its speed.
         feed.set(scenario="moving")
         a = wait_for(lambda: placed().get("c00001"), 20, 1)
         t0 = time.time()
         time.sleep(20)
         b = placed().get("c00001")
-        if run.check(a is not None and b is not None, "a moving plane is on the glass"):
+        if run.check(a is not None and b is not None, "a moving aircraft is on the glass"):
             nm = (b["x"] - a["x"]) / px_per_nm
             expected = 480 / 3600 * (time.time() - t0)
             run.check(b["x"] > a["x"] and abs(b["y"] - a["y"]) <= 2, f"flying east ({a['x']:.0f} to {b['x']:.0f})")
             run.check(abs(nm - expected) < 0.35 * expected, f"at about 480 kt ({nm:.2f} NM in {time.time() - t0:.0f} s, "
                       f"{expected:.2f} expected)")
 
-        # What a receiver should not send: the planes that can be read kept, the rest left out, nothing broken.
+        # What a receiver should not send: the aircraft that can be read kept, the rest left out, nothing broken.
         up = screen.json("/api/status")[1]["uptime_s"]
         feed.set(scenario="odd")
         readable = {k for _, k in mock_feed.ODD if k}
         got = wait_for(lambda: kept() if kept() == readable else None, 20, 1)
-        run.check(got is not None, "odd entries: the readable planes kept, the rest left out",
+        run.check(got is not None, "odd entries: the readable aircraft kept, the rest left out",
                   f"{sorted(kept() ^ readable)} differ")
         for path in ("/api/aircraft", "/api/ui"):
             raw = screen.call(path)[2]
@@ -1171,7 +1171,7 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
         run.check(s["uptime_s"] >= up and s["loops_per_s"] > 3, "odd entries: and the screen goes on")
         feed.set(scenario="fixed")
 
-        # A crowd: 4500 planes in 600 KB, near the most a reply may be, read without running out of memory.
+        # A crowd: 4500 aircraft in 600 KB, near the most a reply may be, read without running out of memory.
         feed.set(scenario="crowd")
         since = time.time()
         wait_for(lambda: [r for r in feed.log(since) if r[3] == "ok"], 20, 0.5)
@@ -1179,19 +1179,19 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
         s = screen.json("/api/status")[1]
         mine = next((f for f in s["feeds"] if f["feed"] == "receiver"), {})
         run.check(not mine.get("error") and s["feed_bytes"] > 500_000 and s["records"]["flights"] >= 40,
-                  f"4500 planes: read ({s['feed_bytes'] // 1024} KB, {s['records']['flights']} kept)", json.dumps(mine))
+                  f"4500 aircraft: read ({s['feed_bytes'] // 1024} KB, {s['records']['flights']} kept)", json.dumps(mine))
         run.check(s["feed_parse_ms"] < 10000, f"in {s['feed_parse_ms']} ms")  # some 6 s (read whole: over a minute)
         run.check(s["heap_free"] >= HEAP_LEAST and s["uptime_s"] >= up, f"internal RAM free {s['heap_free'] // 1024} KB, "
                   f"largest {s['heap_largest'] // 1024} KB")
         run.check(s["frame_ms_max"] < 1000, f"longest frame {s['frame_ms_max']} ms")
         feed.set(scenario="fixed")
 
-        # A busy sky: 600 planes, of which the screen keeps what it can show.
+        # A busy sky: 600 aircraft, of which the Skyscope keeps what it can show.
         feed.set(scenario="busy")
         busy = wait_for(lambda: (lambda s: s if s["records"]["flights"] >= 40 else None)(screen.json("/api/status")[1]), 20, 1)
         time.sleep(6)
         s = screen.json("/api/status")[1]
-        run.check(busy is not None and s["records"]["flights"] <= 60, f"600 planes: {s['records']['flights']} kept")
+        run.check(busy is not None and s["records"]["flights"] <= 60, f"600 aircraft: {s['records']['flights']} kept")
         run.check(s["feed_parse_ms"] < 2500, f"read in {s['feed_parse_ms']} ms")  # some 1.2 s (read whole: 5 s)
         run.check(s["heap_free"] >= HEAP_LEAST, f"internal RAM free {s['heap_free'] // 1024} KB")
         run.check(s["frames_per_s"] > 0, f"{s['frames_per_s']} frames a second, longest {s['frame_ms_max']} ms")
@@ -1199,7 +1199,7 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
 
         # Failures: each waited out as long as it should be, and recovered from.
         def fault(name, what, wait_least, wait_most, words="", times=1, settle=2):
-            """`name` for `times` requests in a row (the screen tries a broken one again at once, on a new connection):
+            """`name` for `times` requests in a row (the Skyscope tries a broken one again at once, on a new connection):
             left alone between `wait_least` and `wait_most` seconds after the last, and recovered from."""
             feed.set(fault=name, times=times)
             since = time.time()
@@ -1222,10 +1222,10 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
                       f"({mine.get('error', '')}, {mine.get('retry_in_s', '-')} s)")
             if words:
                 run.check(words in glass.ui()["status"], f"{name}: the status line says so")
-            # The receiver's own requests: a plane's photo or route asked of the mock meanwhile is none of them.
+            # The receiver's own requests: an aircraft's photo or route asked of the mock meanwhile is none of them.
             nxt = wait_for(lambda: [r for r in feed.log(at + 0.1) if "aircraft" in r[1]], wait_most + 15, 0.5)
             gap = (nxt[0][0] - at) if nxt else None
-            # Not asked: what the screen says of its receiver then, to know why.
+            # Not asked: what the Skyscope says of its receiver then, to know why.
             now = screen.json("/api/status")[1]
             said = json.dumps({"receiver": next((f for f in now["feeds"] if f["feed"] == "receiver"), {}),
                                "source": now["feed_source"], "age_s": now["feed_age_s"], "up_s": now["uptime_s"],
@@ -1238,7 +1238,7 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
                       f"{name}: recovered, without restarting")
 
         def tried_again(name, what):
-            """`name` once: the screen tries again at once, on a new connection, and nothing is said."""
+            """`name` once: the Skyscope tries again at once, on a new connection, and nothing is said."""
             feed.set(fault=name, times=1)
             since = time.time()
             def after():
@@ -1265,7 +1265,7 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
         fault("no-list", "no-list", 13, 16)
         tried_again("close", "close")
         fault("close", "close", 13, 16, times=2)
-        # A megabyte coming in before it is refused: the wait counted from then, which a slow screen reaches later.
+        # A megabyte coming in before it is refused: the wait counted from then, which a slow Skyscope reaches later.
         fault("huge", "huge", 13, 25, settle=6)
         tried_again("slow", "slow")
         fault("slow", "slow", 25, 32, times=2, settle=14)  # each given up after the client's 12 s, then 15 s
@@ -1283,7 +1283,7 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
             hit = wait_for(lambda: [r for r in feed.log(since) if r[3] == name], 20, 0.5)
             got = wait_for(lambda: kept() if kept() == showable else None, 15, 0.5)
             mine = next((f for f in screen.json("/api/status")[1]["feeds"] if f["feed"] == "receiver"), {})
-            run.check(bool(hit) and got is not None and not mine.get("error"), f"{name}: the planes taken",
+            run.check(bool(hit) and got is not None and not mine.get("error"), f"{name}: the aircraft taken",
                       json.dumps(mine))
             if hit:
                 nxt = wait_for(lambda: [r for r in feed.log(hit[0][0] + 0.1) if r[1] == "/data/aircraft.json"], 15, 0.5)
@@ -1334,7 +1334,7 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
         run.check(not [r for r in feed.log(since) if "aircraft" in r[1]], "and nothing is asked")
         screen.json("/api/settings", {"receiver_url": url})
 
-        # The feed the screen had, while its firmware is tried; kept awake (a screen that is off asks for nothing).
+        # The feed the Skyscope had, while its firmware is tried; kept awake (a Skyscope that is off asks for nothing).
         screen.json("/api/settings", {**original, "sleep_min": 0, "bedtime": False})
         test_mock_firmware(screen, run, server, url.rsplit("/data/", 1)[0] + "/firmware/manifest.json", install)
     finally:
@@ -1342,7 +1342,7 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
         put_back(screen, original)
 
 
-INSTALL_FAILED = "The install failed; the screen keeps the firmware it has."
+INSTALL_FAILED = "The install failed; the Skyscope keeps the firmware it has."
 SERVER_FAILED = "The update server could not be read."
 
 
@@ -1363,7 +1363,7 @@ def test_mock_firmware(screen: Screen, run: Run, server, source: str, install: s
         return screen.json("/api/firmware")[1]
 
     def check(fault=""):
-        """A check of the mock, `fault` its manifest's: the firmware the screen says it has after it."""
+        """A check of the mock, `fault` its manifest's: the firmware the Skyscope says it has after it."""
         fw.set(fault=fault, times=1 if fault else 0)
         since = time.time()
         screen.json("/api/firmware", {"check": True})
@@ -1376,7 +1376,7 @@ def test_mock_firmware(screen: Screen, run: Run, server, source: str, install: s
         fw.set(version=running)
         since = time.time()
         status, _ = screen.json("/api/firmware", {"source": source})
-        if not run.check(status == 200 and asked("manifest", since) is not None, "the screen asks another update server",
+        if not run.check(status == 200 and asked("manifest", since) is not None, "the Skyscope asks another update server",
                          f"{status}, nothing asked of {source}"):
             return
         run.check(screen.json("/api/firmware", {"source": "ftp://nowhere"})[0] == 400, "an address that is not http is refused")
@@ -1402,7 +1402,7 @@ def test_mock_firmware(screen: Screen, run: Run, server, source: str, install: s
             run.check(f is not None and not f.get("error") and f["available"], f"{fault}: and over at the next check",
                       json.dumps(f))
 
-        # Installs that fail: nothing is written over the firmware running, the screen goes on, and says so, and leaves
+        # Installs that fail: nothing is written over the firmware running, the Skyscope goes on, and says so, and leaves
         # no connection open (a socket short, every new connection is turned away).
         sockets = screen.json("/api/status")[1].get("sockets")
         for fault, what in (("bin-404", "no image"), ("bin-close", "no answer"), ("bin-truncated", "cut short"),
@@ -1439,7 +1439,7 @@ def test_mock_firmware(screen: Screen, run: Run, server, source: str, install: s
         if install:
             test_install(screen, run, server, install)
     finally:
-        # The built-in update server is the mock's releases too, for a screen sent to the mock: the one running.
+        # The built-in update server is the mock's releases too, for a Skyscope sent to the mock: the one running.
         fw.set(fault="", version=running)
         if screen.up() and screen.json("/api/firmware", {"source": published})[0] == 200:
             f = wait_for(lambda: (lambda x: x if x.get("known") and x.get("latest") == running else None)(firmware()),
@@ -1470,7 +1470,7 @@ def test_install(screen: Screen, run: Run, server, image: str):
         run.check(installing is not None, "installing")
         served = wait_for(lambda: [r for r in feed.log(since) if r[3] == "bin-ok"], 180, 1)
         run.check(served is not None, f"downloaded whole ({len(data) // 1024} KB)")
-        run.check(wait_for(lambda: not screen.up(), 60, 1) is not None, "the screen restarts")
+        run.check(wait_for(lambda: not screen.up(), 60, 1) is not None, "the Skyscope restarts")
         run.check(wait_for(screen.up, 120) is not None, f"and comes back ({time.time() - started:.0f} s)")
         s = screen.json("/api/status")[1]
         run.check(s["uptime_s"] < 180, f"up {s['uptime_s']} s")
@@ -1506,7 +1506,7 @@ def test_maps(screen: Screen, run: Run, original: dict, server=None):
         run.check(not last["tile_error"], f"{name}: no tile error", last["tile_error"])
         run.check(last["heap_free"] >= HEAP_LEAST, f"{name}: internal RAM free {last['heap_free'] // 1024} KB")
         if server:
-            # A map seen before in the run is drawn from the screen's cache, and asks nothing.
+            # A map seen before in the run is drawn from the Skyscope's cache, and asks nothing.
             asked = {r[1].split("/")[1] for r in server.feed.log(since) if r[3] == "tile"}
             run.check(asked <= {mock_services.TILE_SERVERS[name]},
                       f"{name}: its tiles asked of its own server" if asked else f"{name}: drawn from the cache",
@@ -1526,7 +1526,7 @@ def test_airspace(screen: Screen, run: Run, original: dict, server=None):
     screen.json("/api/settings", {**base, "airspace": False, "range_nm": 30})
     time.sleep(11)
     for nm, runways in ((30, True), (250, False)):
-        # The screen's own airspace may be shown already (it keeps the last until the next comes): this place's is a
+        # The Skyscope's own airspace may be shown already (it keeps the last until the next comes): this place's is a
         # reply after this change.
         before = screen.json("/api/status")[1]["airspace_rev"]
         status, _ = screen.json("/api/settings", {**base, "range_nm": nm})
@@ -1552,7 +1552,7 @@ def test_airspace(screen: Screen, run: Run, original: dict, server=None):
         run.check(last["heap_free"] >= HEAP_LEAST, f"{nm} NM: internal RAM free {last['heap_free'] // 1024} KB")
         run.check(last["loop_gap_max_ms"] < 1000, f"{nm} NM: the loop's longest gap {last['loop_gap_max_ms']} ms")
         run.check(last["airspace_draw_ms"] < 500, f"{nm} NM: drawn in {last['airspace_draw_ms']} ms")
-    # The radar without its scope: the airspace and the planes alone, in each phosphor.
+    # The radar without its scope: the airspace and the aircraft alone, in each phosphor.
     for tint in ("green", "amber", "blue", "white", "red", "violet", "#ff66cc"):
         status, answer = screen.json("/api/settings", {"scope": False, "tint": tint})
         run.check(status == 200 and answer["scope"] is False and answer["tint"] == tint, f"no scope, {tint}: taken")
@@ -1587,14 +1587,14 @@ CHURN = [{"map": "streets", "range_nm": 15, "theme": "light"}, {"map": "satellit
          {"map": "radar", "range_nm": 25}, {"map": "sectional", "range_nm": 7, "theme": "dark"},
          {"map": "osm", "range_nm": 100}, {"map": "topo", "range_nm": 5, "theme": "light"},
          {"map": "ifr_low", "range_nm": 30}, {"map": "ifr_high", "range_nm": 150, "theme": "dark"}]
-# The records that grow as the screen runs, and how far each may: past this a record is not being let go of. The plane
+# The records that grow as the Skyscope runs, and how far each may: past this a record is not being let go of. The aircraft
 # symbols are held to a megabyte (view.cpp), however many that is.
 RECORD_MOST = {"symbol_kb": 1024, "label_images": 200, "spot_of": 400, "box_of": 400, "drawn": 400, "again": 400,
                "tracks": 600, "cached_tiles": 400}
 
 
 def test_soak(screen: Screen, run: Run, minutes: float, churn: float, server, asleep: float = 0):
-    """Memory over time against the mock: its 80 circling planes (every kind through every heading), two of them
+    """Memory over time against the mock: its 80 circling aircraft (every kind through every heading), two of them
     watched, the most the glass shows."""
     print(f"Memory over {minutes:g} minutes" + (f", the view changed every {churn:g}" if churn else "") +
           (f", the screen off every other {asleep:g}" if asleep else ""))
@@ -1602,7 +1602,7 @@ def test_soak(screen: Screen, run: Run, minutes: float, churn: float, server, as
     try:
         status, answer = screen.json("/api/settings", {"most": 60, "glide": True, "track_s": 60, "watch": [
             {"id": "N30001", "color": "red"}, {"id": "N30005", "color": "blue"}]})
-        if run.check(status == 200, "the circling planes, two watched", str(answer)):
+        if run.check(status == 200, "the circling aircraft, two watched", str(answer)):
             soak(screen, run, minutes, churn, asleep)
     finally:
         server.feed.set(scenario="fixed")
@@ -1611,7 +1611,7 @@ def test_soak(screen: Screen, run: Run, minutes: float, churn: float, server, as
 
 
 def soak(screen: Screen, run: Run, minutes: float, churn: float, asleep: float = 0):
-    """With `asleep`, the screen off for that many minutes after each as many on: it still asks for the planes then
+    """With `asleep`, the screen off for that many minutes after each as many on: it still asks for the aircraft then
     (asleep.h), and its memory is watched the same. The view is not changed while it is off (nothing is drawn)."""
     samples, rounds = [], []  # every sample; and with churn, the one at each return to CHURN's first view
     end = time.monotonic() + minutes * 60
@@ -1642,7 +1642,7 @@ def soak(screen: Screen, run: Run, minutes: float, churn: float, asleep: float =
             return
         up = s["uptime_s"]
         if off and not 0 <= s.get("feed_age_s", -1) < 30:
-            stale += 1  # the planes no longer coming with the screen off
+            stale += 1  # the aircraft no longer coming with the screen off
         samples.append((s["heap_free"], s["heap_largest"]))
         for k, v in s["records"].items():
             worst[k] = max(worst.get(k, 0), v)
@@ -1654,7 +1654,7 @@ def soak(screen: Screen, run: Run, minutes: float, churn: float, asleep: float =
                                        if k not in ("symbols", "symbol_kb", "cached_tiles")))
         time.sleep(30)
     if asleep:
-        run.check(stale == 0, "the planes kept coming with the screen off", f"{stale} samples without a fresh report")
+        run.check(stale == 0, "the aircraft kept coming with the screen off", f"{stale} samples without a fresh report")
     lows = [f for f, _ in samples]
     run.check(min(lows) >= HEAP_LEAST, f"never under {HEAP_LEAST // 1024} KB free", f"{min(lows) // 1024} KB")
     if len(samples) >= 6:
@@ -1678,8 +1678,8 @@ def soak(screen: Screen, run: Run, minutes: float, churn: float, asleep: float =
 
 
 def test_settings(origin: str) -> dict:
-    """Every setting, as a new screen has them but for the test place, the mock's receiver and a darker map: what
-    every group against the mock starts from, so no screen's own choices (its beam off, its planes filtered, its way
+    """Every setting, as a new Skyscope has them but for the test place, the mock's receiver and a darker map: what
+    every group against the mock starts from, so no Skyscope's own choices (its beam off, its aircraft filtered, its way
     up) make one run differ from another."""
     return {**TEST_PLACE, "located": True, "place": "TEST", "range_nm": 15, "map": "streets", "custom_url": "",
             "theme": "dark", "map_brightness": 100, "tile_scale": 0, "rings": True, "place_names": True,
@@ -1693,7 +1693,7 @@ def test_settings(origin: str) -> dict:
 
 
 def divert(screen: Screen, origin: str) -> bool:
-    """Every request the screen makes sent to `origin` ("" for none), from the restart this makes."""
+    """Every request the Skyscope makes sent to `origin` ("" for none), from the restart this makes."""
     if screen.json("/api/test", {"divert": origin})[0] != 200:
         return False
     wait_for(lambda: not screen.up(), 30, 1)
@@ -1703,16 +1703,16 @@ def divert(screen: Screen, origin: str) -> bool:
 
 
 def against_mock(screen: Screen, run: Run, args):
-    """Every group but the public one: the screen sent to the mock, which stands in for every service it asks."""
+    """Every group but the public one: the Skyscope sent to the mock, which stands in for every service it asks."""
     import mock_feed
 
     server = mock_feed.Server(port=args.port, **TEST_PLACE).start()
     origin = f"http://{own_address_toward(args.address)}:{server.port}"
     started = time.time()
     try:
-        print("Sent to the mock (the screen restarts)")
+        print("Sent to the mock (the Skyscope restarts)")
         if not run.check(divert(screen, origin), "every request goes to the mock",
-                         f"can the screen reach {origin}?"):
+                         f"can the Skyscope reach {origin}?"):
             return
         test = test_settings(origin)
         turns = screen.json("/api/settings")[1].get("rotation") != test["rotation"]
@@ -1720,12 +1720,12 @@ def against_mock(screen: Screen, run: Run, args):
         if not run.check(status == 200, "the test's settings taken", str(answer)):
             return
         if turns:
-            # Another way up restarts the screen (still sent to the mock).
+            # Another way up restarts the Skyscope (still sent to the mock).
             wait_for(lambda: not screen.up(), 15, 1)
             if not run.check(wait_for(screen.up, 90) is not None, "the board's own way up, after a restart"):
                 return
         test = screen.json("/api/settings")[1]
-        # The map drawn whole, and a window of the screen's report after it (5 s): its first frames after the restart
+        # The map drawn whole, and a window of the Skyscope's report after it (5 s): its first frames after the restart
         # are not what the checks below measure.
         wait_for(lambda: (lambda s: s["tiles_total"] > 0 and s["tiles_done"] >= s["tiles_total"])(
             screen.json("/api/status")[1]) or None, 60)
@@ -1747,17 +1747,17 @@ def against_mock(screen: Screen, run: Run, args):
             if args.sleep:
                 test_sleep(screen, run, test)
                 test_asleep(screen, run, test, server)
-        # Nothing the screen asked was beyond the mock (named by its server alone: a path may hold a place).
+        # Nothing the Skyscope asked was beyond the mock (named by its server alone: a path may hold a place).
         unknown = sorted({r[1].split("/")[1] for r in server.feed.log(started) if r[3] == "unknown"})
         run.check(not unknown, "every request answered by the mock", ", ".join(unknown))
     finally:
-        print("Back to the world (the screen restarts)")
+        print("Back to the world (the Skyscope restarts)")
         run.check(divert(screen, ""), "requests go where they should again")
         server.stop()
 
 
 def test_public(screen: Screen, run: Run):
-    """The public services the screen is made for, each asked at the test place: what the mock stands in for."""
+    """The public services the Skyscope is made for, each asked at the test place: what the mock stands in for."""
     print("Public services (at a test place)")
     base = {**TEST_PLACE, "place": "TEST", "range_nm": 15, "map": "radar", "airspace": False, "fallback": False,
             "place_names": True, "radar_overlay": False, "radar_loop": False, "weather_station": "KJFK",
@@ -1797,7 +1797,7 @@ def kept_settings(address: str):
 
 
 def put_back(screen: Screen, original: dict, tries: int = 8) -> bool:
-    """`original` given back to the screen until it has taken it, a few seconds between tries."""
+    """`original` given back to the Skyscope until it has taken it, a few seconds between tries."""
     for _ in range(tries):
         try:
             if screen.json("/api/settings")[1] == original:
@@ -1811,7 +1811,7 @@ def put_back(screen: Screen, original: dict, tries: int = 8) -> bool:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("address", help="the screen's address (an IP or name.local)")
+    parser.add_argument("address", help="the Skyscope's address (an IP or name.local)")
     parser.add_argument("--maps", action="store_true")
     parser.add_argument("--reboot", action="store_true")
     parser.add_argument("--no-touch", action="store_true")
@@ -1823,40 +1823,40 @@ def main():
     parser.add_argument("--asleep", type=float, metavar="MINUTES", default=0,
                         help="with --soak: the screen off for this long after each as long on")
     parser.add_argument("--port", type=int, default=8095,
-                        help="the mock's port: another for each screen tested at once (each let through a firewall)")
+                        help="the mock's port: another for each Skyscope tested at once (each let through a firewall)")
     parser.add_argument("--public", action="store_true", help="the public services alone, at a test place")
     parser.add_argument("--restore", action="store_true", help="put back the settings a run could not")
     args = parser.parse_args()
 
     sys.stdout.reconfigure(line_buffering=True)  # a soak's samples as they come, through a pipe too
     screen = Screen(args.address)
-    # A screen a run before has just restarted, or one slow on its Wi-Fi, is given a moment.
+    # A Skyscope a run before has just restarted, or one slow on its Wi-Fi, is given a moment.
     if wait_for(screen.up, 30, 1) is None:
-        raise SystemExit(f"No screen answers at {screen.base}")
+        raise SystemExit(f"No Skyscope answers at {screen.base}")
     saved = kept_settings(args.address)
     if not args.public and screen.json("/api/status")[1].get("divert") is None:
         raise SystemExit("This firmware has no test API (test_api: false): only --public runs on it")
     if args.restore:
         if screen.json("/api/status")[1].get("divert"):
-            print("Back to the world:", "done" if divert(screen, "") else "the screen did not take it; restart it")
+            print("Back to the world:", "done" if divert(screen, "") else "the Skyscope did not take it; restart it")
         if not saved.exists():
             raise SystemExit(f"No settings kept for {args.address} ({saved})")
         ok = put_back(screen, json.loads(saved.read_text()))
         if ok:
             saved.unlink()
-        raise SystemExit("Settings put back" if ok else "The screen did not take them; try again")
+        raise SystemExit("Settings put back" if ok else "The Skyscope did not take them; try again")
     if saved.exists():
         raise SystemExit(f"A run before could not put the settings back: tests/device_test.py {args.address} --restore "
                          f"({saved}), or remove that file")
     run = Run()
     status, original = screen.json("/api/settings")
     if status != 200:
-        raise SystemExit("The screen gave no settings")
+        raise SystemExit("The Skyscope gave no settings")
     saved.parent.mkdir(parents=True, exist_ok=True)
     saved.write_text(json.dumps(original))
     # No finger on the glass upsets the run (a firmware without the test API has no lock: a --public run goes on).
     if screen.json("/api/status")[1].get("divert") is not None:
-        print("Touches on the screen:", "off while the tests run" if screen.lock_touch(True) else "could not be turned off")
+        print("Touches on the Skyscope:", "off while the tests run" if screen.lock_touch(True) else "could not be turned off")
     try:
         if args.public:
             test_public(screen, run)
@@ -1867,7 +1867,7 @@ def main():
         run.failed += 1
     finally:
         if screen.locked_at and not screen.lock_touch(False):
-            print(f"Touches stay off for up to {TOUCH_LOCK_S // 60} minutes: the screen did not take the unlock")
+            print(f"Touches stay off for up to {TOUCH_LOCK_S // 60} minutes: the Skyscope did not take the unlock")
         changed = not screen.up() or screen.json("/api/settings")[1] != original
         if not changed or put_back(screen, original):
             saved.unlink()

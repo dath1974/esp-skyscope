@@ -1,6 +1,8 @@
 #ifdef USE_SKYSCOPE_RADIO
 #include "rtlsdr.h"
 
+#include "hearing.h"
+
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
@@ -31,9 +33,6 @@ constexpr uint8_t R820T_FIRST = 0x05;
 // Registers 5 to 0x1f as the tuner starts.
 constexpr uint8_t R820T_INIT[] = {0x83, 0x32, 0x75, 0xc0, 0x40, 0xd6, 0x6c, 0xf5, 0x63, 0x75, 0x68, 0x6c, 0x83, 0x80,
                                   0x00, 0x0f, 0x00, 0xc0, 0x30, 0x48, 0xcc, 0x60, 0x00, 0x54, 0xae, 0x4a, 0xc0};
-// Its LNA and mixer gain steps, in tenths of a dB, taken alternately up to the gain asked for.
-constexpr int LNA_STEPS[] = {0, 9, 13, 40, 38, 13, 31, 22, 26, 31, 26, 14, 19, 5, 35, 13};
-constexpr int MIXER_STEPS[] = {0, 5, 10, 10, 19, 9, 10, 25, 17, 10, 8, 16, 13, 6, 3, -8};
 
 uint8_t reversed(uint8_t b) {
   b = (uint8_t) ((b & 0xF0) >> 4 | (b & 0x0F) << 4);
@@ -333,16 +332,10 @@ bool Dongle::tuner_set_gain(int tenths) {
   }
   if (!(tuner_write_mask(0x05, 0x10, 0x10) && tuner_write_mask(0x07, 0x00, 0x10) && tuner_write_mask(0x0c, 0x08, 0x9f)))
     return false;
-  int total = 0;
-  uint8_t lna = 0, mix = 0;
-  for (int i = 0; i < 15; ++i) {
-    if (total >= tenths) break;
-    total += LNA_STEPS[++lna];
-    if (total >= tenths) break;
-    total += MIXER_STEPS[++mix];
-  }
-  gain_ = total;
-  return tuner_write_mask(0x05, lna, 0x0f) && tuner_write_mask(0x07, mix, 0x0f);
+  // The LNA's and the mixer's steps (hearing.h), the page's list of gains made from the same.
+  const sky::hearing::Steps steps = sky::hearing::steps_for(tenths);
+  gain_ = steps.total;
+  return tuner_write_mask(0x05, steps.lna, 0x0f) && tuner_write_mask(0x07, steps.mix, 0x0f);
 }
 
 // ---------------------------------------------------------------- the stick
@@ -394,6 +387,15 @@ bool Dongle::tune(uint32_t hz, uint32_t rate, int tenths, int ppm) {
   if (!reset_buffer()) return fail("The radio's buffer could not be reset");
   ESP_LOGI(TAG, "Tuned to %.3f MHz, %u samples a second, gain %s%.1f dB", hz / 1e6, (unsigned) rate,
            gain_ < 0 ? "automatic " : "", gain_ < 0 ? 0.0 : gain_ / 10.0);
+  return true;
+}
+
+bool Dongle::set_gain(int tenths) {
+  if (!repeater(true)) return fail("The radio's I2C repeater did not turn on");
+  const bool gained = tuner_set_gain(tenths);
+  repeater(false);
+  if (!gained) return fail("The tuner refused its gain");
+  ESP_LOGI(TAG, "Gain %s%.1f dB", gain_ < 0 ? "automatic " : "", gain_ < 0 ? 0.0 : gain_ / 10.0);
   return true;
 }
 

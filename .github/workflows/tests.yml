@@ -1,4 +1,4 @@
-# The tests that need no screen (make test), on every push and pull request, and before every release (release.yml).
+# The tests that need no Skyscope (make test), on every push and pull request, and before every release (release.yml).
 # A push also builds the firmware, so a change that breaks the build is found before a release would find it.
 name: Tests
 
@@ -22,7 +22,7 @@ jobs:
       - name: make test
         run: make test
 
-      # Every kind of aircraft as the screen draws it, to look at with the run (its Artifacts).
+      # Every kind of aircraft as the Skyscope draws it, to look at with the run (its Artifacts).
       - name: make test-markers
         run: make test-markers
       - uses: actions/upload-artifact@v7

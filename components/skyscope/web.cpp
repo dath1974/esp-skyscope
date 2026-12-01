@@ -1,34 +1,34 @@
-// The screen's own web page and its API, on ESPHome's web server (port 80):
+// The Skyscope's own web page and its API, on ESPHome's web server (port 80):
 //
 //   GET  /                 the settings page (page.h)
 //   GET  /api/settings     every setting, as settings.h writes them
 //   POST /api/settings     a JSON object of the settings to change; 400 {"error": key} names the first that is wrong
-//                          ({"follow": "BAW286"} follows a plane anywhere, {"follow": ""} stops)
-//   GET  /api/status       Wi-Fi, memory, the feed and the map, and the plane followed (follow.h)
-//   GET  /api/aircraft     the planes of the last report
-//   GET  /api/stats        what the screen has seen in its range today (sightings.h): planes, by the hour, the
+//                          ({"follow": "BAW286"} follows an aircraft anywhere, {"follow": ""} stops)
+//   GET  /api/status       Wi-Fi, memory, the feed and the map, and the aircraft followed (follow.h)
+//   GET  /api/aircraft     the aircraft of the last report
+//   GET  /api/stats        what the Skyscope has seen in its range today (sightings.h): aircraft, by the hour, the
 //                          most common types and operators, the records, and the previous daily totals
-//   GET  /api/log          the latest visits of planes to the range, as CSV (?format=json for JSON)
-//   GET  /metrics          Prometheus's text: planes, memory, the feed and the map
+//   GET  /api/log          the latest visits of aircraft to the range, as CSV (?format=json for JSON)
+//   GET  /metrics          Prometheus's text: aircraft, memory, the feed and the map
 //   GET  /api/firmware     the firmware running and the newest on the update server
 //   POST /api/firmware     {"check": true} asks the update server again, {"install": true} installs its firmware;
 //                          with the test API, {"source": url} asks another update server until a restart
-//   GET  /api/networks     the Wi-Fi networks the screen knows, first choice first: their names (never a password)
+//   GET  /api/networks     the Wi-Fi networks the Skyscope knows, first choice first: their names (never a password)
 //   POST /api/networks     with the test API: {"move": [i, step]}, {"forget": i}, {"join": {"name", "password"}} (no
 //                          restart: the first choice at the next start)
-//   GET  /api/card         the map card (card.h): what it says of itself, its space, what the screen keeps on it, the
+//   GET  /api/card         the map card (card.h): what it says of itself, its space, what the Skyscope keeps on it, the
 //                          tiles read and written, and the download under way
 //   POST /api/card         {"estimate": area} the tiles an area takes, {"download": area} downloads it, {"stop": true}
 //                          stops the download, {"mount": true} looks for the card again, {"clear": true} deletes the
-//                          screen's tiles, {"format": true} formats the card (FAT32, erasing it), {"count": true}
+//                          Skyscope's tiles, {"format": true} formats the card (FAT32, erasing it), {"count": true}
 //                          counts what is on it again (where tiles were written since). An area is {"map",
 //                          "lat", "lon", "radius_nm", "z_max"}; its map one of sectional, ifr_low, ifr_high or topo.
-//   POST /api/sound        {"cue": "watched"} plays a sound on the screen's speaker, where it has one (sound.h CUE_NAMES:
+//   POST /api/sound        {"cue": "watched"} plays a sound on the Skyscope's speaker, where it has one (sound.h CUE_NAMES:
 //                          watched, hijack, lost_radio, distress, overhead, click, level), whether or not that sound is
 //                          on; 404 without a speaker
 //   POST /api/reboot
-//   POST /api/reset        {"factory": true} erases everything the screen keeps (the settings, the Wi-Fi networks, the
-//                          day's tally) and restarts it as a new screen; the map card is left as it is
+//   POST /api/reset        {"factory": true} erases everything the Skyscope keeps (the settings, the Wi-Fi networks, the
+//                          day's tally) and restarts it as a new Skyscope; the map card is left as it is
 //   POST /api/touch, GET /api/ui   tests without a finger (probe.cpp)
 //   GET  /api/screenshot   with the test API: the glass as a BMP (probe.cpp)
 //   POST /api/test         with the test API: {"divert": "http://host:port"} sends every HTTPS request to a test's mock
@@ -36,7 +36,7 @@
 //                          {"lock_touch_s": N} keeps fingers off the glass; {"splash": true} shows the splash again;
 //                          {"screen_off": true} turns the screen off, false on again; {"tally": "aside"} counts the
 //                          day in a fresh tally, never kept, until {"tally": "back"} (or a restart); {"radio": ["8D..",
-//                          ...]} hands the radio made-up messages, as if heard (its planes credited as simulated)
+//                          ...]} hands the radio made-up messages, as if heard (its aircraft credited as simulated)
 //
 // With a password set (settings.h), every one of them asks for it (HTTP Basic, the user "admin").
 //
@@ -67,7 +67,7 @@ namespace esphome::skyscope {
 static const char *const TAG = "skyscope.web";
 
 // The sockets open of the CONFIG_LWIP_MAX_SOCKETS there are: when none is left, every new connection, the page's and
-// the screen's own, is turned away.
+// the Skyscope's own, is turned away.
 static int sockets_open() {
   int open = 0;
   for (int fd = LWIP_SOCKET_OFFSET; fd < LWIP_SOCKET_OFFSET + CONFIG_LWIP_MAX_SOCKETS; ++fd)
@@ -182,7 +182,7 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
     out["name"] = App.get_name();
     out["version"] = version_;
     out["uptime_s"] = millis() / 1000;
-    // Why it last started: a crash or a watchdog shows here, as the screen keeps no log.
+    // Why it last started: a crash or a watchdog shows here, as the Skyscope keeps no log.
     static const char *const REASONS[] = {"unknown", "power_on", "external", "software", "panic", "interrupt_watchdog",
                                           "task_watchdog", "watchdog", "deep_sleep", "brownout", "sdio"};
     const unsigned reason = esp_reset_reason();
@@ -194,7 +194,7 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
       if (t.is_valid()) {
         char hhmm[8];
         std::snprintf(hhmm, sizeof(hhmm), "%02d:%02d", t.hour, t.minute);
-        out["time"] = hhmm;  // the screen's local time, by its time zone
+        out["time"] = hhmm;  // the Skyscope's local time, by its time zone
       }
     }
 #endif
@@ -204,11 +204,11 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
     out["sockets"] = sockets_open();
     out["sockets_most"] = CONFIG_LWIP_MAX_SOCKETS;
     {
-      // The records that grow as the screen runs, by entries.
+      // The records that grow as the Skyscope runs, by entries.
       const view::Counts c = view::counts(view_);
       JsonObject n = out["records"].to<JsonObject>();
       n["symbols"] = c.symbols;
-      n["symbol_kb"] = c.symbol_kb;  // the plane symbols' PSRAM, held to a budget (view.cpp)
+      n["symbol_kb"] = c.symbol_kb;  // the aircraft symbols' PSRAM, held to a budget (view.cpp)
       n["label_images"] = c.label_images;
       n["spot_of"] = c.spot_of;
       n["drawn"] = c.drawn;
@@ -275,7 +275,7 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
     out["feed_age_s"] = shared_.feed_at ? (int32_t) ((millis() - shared_.feed_at) / 1000) : -1;
     // Each exchange in the order it is tried: waiting or not, for how long, and why.
     out["feed_source"] = FEEDS[shared_.feed_source];
-    out["feed_simulated"] = shared_.feed_simulated;  // made-up planes: a receiver's or a test's (feed.h credit)
+    out["feed_simulated"] = shared_.feed_simulated;  // made-up aircraft: a receiver's or a test's (feed.h credit)
     JsonArray sources = out["feeds"].to<JsonArray>();
     const uint32_t now_ms = millis();
     for (const Feed f : shared_.providers.order()) {
@@ -296,7 +296,7 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
     if (speaker_) out["speaker"] = true;
 #endif
 #ifdef USE_SKYSCOPE_RADIO
-    // The screen's own radio: what it is doing, and what it hears.
+    // The Skyscope's own radio: what it is doing, and what it hears.
     if (radio_) {
       const Radio::Stats r = radio_->stats();
       JsonObject o = out["radio"].to<JsonObject>();
@@ -323,7 +323,7 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
     out["tiles_total"] = shared_.tiles_total;
     out["tile_error"] = shared_.tile_error;
     out["tile_zoom"] = shared_.plan.tile_z;
-    // Where the map's tiles came from since the screen started: their servers or the cache, and frames shown whole
+    // Where the map's tiles came from since the Skyscope started: their servers or the cache, and frames shown whole
     // again from the one kept, with no tile drawn.
     JsonObject cache = out["tile_cache"].to<JsonObject>();
     cache["tiles"] = shared_.cached_tiles;
@@ -365,7 +365,7 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
     out["airspace_error"] = shared_.airspace_error;
     out["airspace_kept"] = shared_.airspace_kept;
     out["zoom"] = shared_.plan.view.zoom;
-    // The plane followed (follow.h): how it is going, and where it is, or is likely to be while out of reach.
+    // The aircraft followed (follow.h): how it is going, and where it is, or is likely to be while out of reach.
     if (!shared_.settings.follow.empty()) {
       JsonObject fo = out["follow"].to<JsonObject>();
       const follow::Follower &fl = shared_.follower;
@@ -508,7 +508,7 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
     return;
   }
   if (url == "/api/debug" && post) {
-    // Measurement only, never stored: {"planes": false} hides the plane layer while the map and the beam go on.
+    // Measurement only, never stored: {"planes": false} hides the aircraft layer while the map and the beam go on.
     JsonDocument in;
     const std::string &text = body;
     if (deserializeJson(in, text) || !in["planes"].is<bool>()) {
@@ -535,7 +535,7 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
         return;
       }
       if (source) {
-        // Asked at once, and until the screen restarts.
+        // Asked at once, and until the Skyscope restarts.
         std::string url = in["source"].as<std::string>();
         if (url.rfind("http://", 0) != 0 && url.rfind("https://", 0) != 0) {
           request->send(400, "application/json", "{\"error\":\"source\"}");
@@ -601,8 +601,8 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
       request->send(200, "application/json", off ? "{\"screen_off\":true}" : "{\"screen_off\":false}");
       return;
     }
-    // The day's tally set aside for a fresh one, and back again: a test's planes never in the real day, and the real
-    // day's planes (around the screen's own place) never in a picture.
+    // The day's tally set aside for a fresh one, and back again: a test's aircraft never in the real day, and the real
+    // day's aircraft (around the Skyscope's own place) never in a picture.
     if (!unreadable && in["tally"].is<const char *>() && in["divert"].isNull()) {
       const std::string way = in["tally"].as<std::string>();
       if (way != "aside" && way != "back") {
@@ -626,7 +626,7 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
       request->send(200, "application/json", aside ? "{\"tally\":\"aside\"}" : "{\"tally\":\"kept\"}");
       return;
     }
-    // Made-up messages for the radio, as if it heard them (radio.h hear): a picture's planes from the radio, never a
+    // Made-up messages for the radio, as if it heard them (radio.h hear): a picture's aircraft from the radio, never a
     // real sky's.
     if (!unreadable && in["radio"].is<JsonArrayConst>() && in["divert"].isNull()) {
 #ifdef USE_SKYSCOPE_RADIO
@@ -808,7 +808,7 @@ void Skyscope::log_reply_(AsyncWebServerRequest *request) {
   request->send(response);
 }
 
-// The screen's health for Prometheus.
+// The Skyscope's health for Prometheus.
 void Skyscope::metrics_reply_(AsyncWebServerRequest *request) {
   std::string text;
   // Put together by hand, not with snprintf: a float printed takes more stack than the web server's task can spare.
@@ -818,7 +818,7 @@ void Skyscope::metrics_reply_(AsyncWebServerRequest *request) {
     text.append(sky::numbers::text(value));
     text += '\n';
   };
-  metric("uptime_seconds", "Seconds since the screen started", millis() / 1000.0, "counter");
+  metric("uptime_seconds", "Seconds since the Skyscope started", millis() / 1000.0, "counter");
   metric("internal_free_bytes", "Internal RAM free", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
   metric("internal_largest_bytes", "The largest block of internal RAM free",
          heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
@@ -829,10 +829,10 @@ void Skyscope::metrics_reply_(AsyncWebServerRequest *request) {
   metric("asleep", "1 while the screen is off", asleep_ ? 1 : 0);
   if (wifi::global_wifi_component) metric("wifi_rssi_dbm", "Wi-Fi signal", wifi::global_wifi_component->wifi_rssi());
   std::lock_guard<std::mutex> guard(lock_);
-  metric("aircraft", "Planes in the last report kept", shared_.flights.size());
-  metric("planes_in_range", "Planes within the range in the last report around the place", shared_.book.in_range());
-  metric("planes_today", "Planes seen in range since local midnight", shared_.book.today().planes);
-  metric("visits_today", "Visits of planes to the range since local midnight", shared_.book.today().visits);
+  metric("aircraft", "Aircraft in the last report kept", shared_.flights.size());
+  metric("aircraft_in_range", "Aircraft within the range in the last report around the place", shared_.book.in_range());
+  metric("aircraft_today", "Aircraft seen in range since local midnight", shared_.book.today().planes);
+  metric("visits_today", "Visits of aircraft to the range since local midnight", shared_.book.today().visits);
   metric("feed_age_seconds", "Seconds since the last good report",
          shared_.feed_at ? (millis() - shared_.feed_at) / 1000.0 : -1);
   metric("feed_fetch_ms", "The last report's download", shared_.fetch_ms);
@@ -873,14 +873,14 @@ void Skyscope::firmware_changed_() {
 #endif
 }
 
-// On the loop: the screen says it is updating, the worker rests, and a moment later (the screen drawn, the worker's
+// On the loop: the Skyscope says it is updating, the worker rests, and a moment later (the Skyscope drawn, the worker's
 // request done) the firmware is downloaded into the other half of the flash, checked and booted. Nothing is written
 // over the running firmware, so a broken download leaves it as it is.
 void Skyscope::install_firmware_() {
 #ifdef USE_UPDATE
   if (!firmware_ || !install_.start((firmware::State) firmware_->state)) return;
   ESP_LOGI(TAG, "Installing firmware %s", firmware_->update_info.latest_version.c_str());
-  close_menu_();  // the screen says it is updating, over the map
+  close_menu_();  // the Skyscope says it is updating, over the map
   {
     std::lock_guard<std::mutex> guard(lock_);
     shared_.updating = true;
@@ -894,16 +894,16 @@ void Skyscope::install_firmware_() {
 #ifdef USE_OTA_STATE_LISTENER
 // On the loop. Firmware sent from a computer (esphome run or upload) holds the loop from its first byte to its last,
 // so the updating page is drawn on the glass here and now, and the worker rests: without this the map stood still
-// through the upload with nothing said. One that fails or is broken off puts the screen back as it was.
+// through the upload with nothing said. One that fails or is broken off puts the Skyscope back as it was.
 void Skyscope::on_ota_global_state(ota::OTAState state, float, uint8_t, ota::OTAComponent *) {
   if (state == ota::OTA_STARTED) {
     if (!install_.upload_started()) return;
-    ESP_LOGI(TAG, "Firmware coming in: the screen says it is updating");
+    ESP_LOGI(TAG, "Firmware coming in: the Skyscope says it is updating");
     close_menu_();
   } else if (state == ota::OTA_ERROR || state == ota::OTA_ABORT) {
     if (!install_.uploading) return;
     install_.upload_ended();
-    ESP_LOGW(TAG, "The firmware sent to the screen did not all come in");
+    ESP_LOGW(TAG, "The firmware sent to the Skyscope did not all come in");
   } else {
     return;
   }
@@ -935,7 +935,7 @@ void Skyscope::card_json_(JsonObject out, const Shared::Card &c) const {
     about["made"] = card::made_words(c.about.made);
     about["mhz"] = (c.about.khz + 500) / 1000;
     about["lines"] = c.about.lines;
-    // What the screen keeps on it, as last counted (whole clusters, in KB).
+    // What the Skyscope keeps on it, as last counted (whole clusters, in KB).
     JsonObject kept = out["kept"].to<JsonObject>();
     kept["counted"] = c.tally.counted;
     kept["counting"] = c.tally.counting;

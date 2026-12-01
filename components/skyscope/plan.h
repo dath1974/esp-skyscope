@@ -1,9 +1,9 @@
 #pragma once
-// Planes on the glass, and where each is drawn at a moment. This file only plans; view.cpp paints a plan in one LVGL
-// object over the map, so thirty planes with their tracks and labels are one object.
+// Aircraft on the glass, and where each is drawn at a moment. This file only plans; view.cpp paints a plan in one LVGL
+// object over the map, so thirty aircraft with their tracks and labels are one object.
 //
-// overlay.h places every plane on the frame (pixels, never a place) and says how far it flies in a minute, in pixels.
-// Between two reports a plane that glides goes on along its heading for at most GLIDE_MS, as a flight map does; one
+// overlay.h places every aircraft on the frame (pixels, never a place) and says how far it flies in a minute, in pixels.
+// Between two reports an aircraft that glides goes on along its heading for at most GLIDE_MS, as a flight map does; one
 // that holds stands still until the next report.
 #include <algorithm>
 #include <array>
@@ -20,14 +20,14 @@ enum Marker : uint8_t { DOT, ARROW, PLANE };
 // Bands of altitude (overlay.h BANDS): on the ground, below 5,000 ft, below 15,000, below 30,000, above.
 // NO_BAND: the source gave no altitude.
 constexpr int BANDS = 5, NO_BAND = -1, NO_HEADING = -1;
-// How long a plane glides on after its report: a source that stopped reporting leaves its planes where the last report
+// How long an aircraft glides on after its report: a source that stopped reporting leaves its aircraft where the last report
 // and this much flight put them.
 constexpr uint32_t GLIDE_MS = 30000;
-// Watched aircraft (settings.h WATCH_COLORS): a plane's color is 1 to WATCH_COLORS, 0 for one nobody watches.
+// Watched aircraft (settings.h WATCH_COLORS): an aircraft's color is 1 to WATCH_COLORS, 0 for one nobody watches.
 constexpr int WATCH_COLORS = 6;
-// A watched plane is drawn this much larger, with a ring around it.
+// A watched aircraft is drawn this much larger, with a ring around it.
 constexpr float WATCH_SCALE = 1.35f;
-// The most planes a frame shows, the watched ones beside them.
+// The most aircraft a frame shows, the watched ones beside them.
 constexpr size_t MOST_PLANES = 72, MOST_TRACK = 24;
 
 struct Plane {
@@ -36,11 +36,11 @@ struct Plane {
   int band = NO_BAND;
   int vx = 0, vy = 0;          // pixels a minute
   std::string label;           // its lines, joined by '\n'
-  std::vector<int16_t> track;  // x, y, x, y ... oldest first, ending where the plane is
-  int watch = 0;               // 1 to WATCH_COLORS for a watched plane, in its color
+  std::vector<int16_t> track;  // x, y, x, y ... oldest first, ending where the aircraft is
+  int watch = 0;               // 1 to WATCH_COLORS for a watched aircraft, in its color
   std::string id;              // the transponder's address: what a finger picks it by
   uint8_t kind = 0;            // what it is drawn as (shapes.h Kind), AIRLINER unless the marker is by type
-  bool estimated = false;      // where a plane followed is likely to be, out of reach (follow.h): drawn faint
+  bool estimated = false;      // where an aircraft followed is likely to be, out of reach (follow.h): drawn faint
 };
 
 // A map drawn as a radar scope: its phosphor (colors.h tint, by its glow), the middle of the scope on the frame, and whether its
@@ -54,7 +54,7 @@ struct Radar {
 };
 
 struct Overlay {
-  int width = 0, height = 0;  // the frame the planes are placed on
+  int width = 0, height = 0;  // the frame the aircraft are placed on
   Marker marker = DOT;
   bool by_altitude = true;  // colored by band, else in the accent
   bool glide = true;
@@ -62,21 +62,21 @@ struct Overlay {
   uint32_t at = 0;          // millis() when it came
   std::vector<Plane> planes;
   Radar radar;
-  // The followed plane's route (follow.h route_on): x, y, x, y ..., INT16_MIN, INT16_MIN between pieces; drawn under
+  // The followed aircraft's route (follow.h route_on): x, y, x, y ..., INT16_MIN, INT16_MIN between pieces; drawn under
   // everything else in a neutral line.
   std::vector<int16_t> route;
-  std::string followed;  // the id of the plane followed, "" for none: a tap near it takes it before any other
+  std::string followed;  // the id of the aircraft followed, "" for none: a tap near it takes it before any other
 };
 
 struct Point { float x, y; };
 inline float radians(float degrees) { return degrees * 3.14159265f / 180.0f; }
 
-// How far `o`'s report is behind `now`, as far as a plane glides.
+// How far `o`'s report is behind `now`, as far as an aircraft glides.
 inline uint32_t since(const Overlay &o, uint32_t now) {
   if (!o.glide) return 0;
   return std::min<uint32_t>(now - o.at, GLIDE_MS);
 }
-// Where a plane is at `now`, on a frame shown at `sx`, `sy` of the one it was placed on.
+// Where an aircraft is at `now`, on a frame shown at `sx`, `sy` of the one it was placed on.
 inline Point at(const Overlay &o, const Plane &p, uint32_t now, float sx = 1, float sy = 1) {
   const float minutes = since(o, now) / 60000.0f;
   return {(p.x + p.vx * minutes) * sx, (p.y + p.vy * minutes) * sy};
@@ -88,14 +88,14 @@ inline std::array<Point, 2> heading_tick(Point c, float radius, float length, in
   return {{{c.x + s * radius, c.y + k * radius}, {c.x + s * (radius + length), c.y + k * (radius + length)}}};
 }
 
-// ---- A radar scope's planes
+// ---- A radar scope's aircraft
 // Its phosphor by band of altitude, as a share of the way from the ground to the glow (up to 1) and on from the glow to
-// its hottest light (over 1): low planes dim, high ones bright, all in one hue. NO_BAND is drawn as the ground's.
+// its hottest light (over 1): low aircraft dim, high ones bright, all in one hue. NO_BAND is drawn as the ground's.
 inline constexpr float BAND_LIGHT[BANDS] = {0.5f, 0.75f, 1.0f, 1.35f, 1.7f};
 inline float band_light(int band) { return BAND_LIGHT[band >= 0 && band < BANDS ? band : 0]; }
 // The beam of a scope that sweeps: once around in SWEEP_MS, clockwise from north, its afterglow a trail of
 // SWEEP_TRAIL degrees behind it, drawn every SWEEP_FRAME_MS (on the clock, view.cpp's sweep: 18 steps a second
-// measured on the AMOLED 2.41 standing up with a few planes, of the 20 asked for). A plane it passes lights up and
+// measured on the AMOLED 2.41 standing up with a few aircraft, of the 20 asked for). An aircraft it passes lights up and
 // fades over AFTERGLOW degrees of the turn. Every pixel of the trail changes each frame, so it is kept short: each is
 // a see-through pixel to draw again (about a microsecond each in PSRAM on an ESP32-S3) and to send to the panel,
 // every frame.
@@ -112,7 +112,7 @@ inline float bearing(Point c, Point p) {
 inline float behind(float beam_at, float at) { return std::fmod(beam_at - at + 720.0f, 360.0f); }
 // Whether the beam, turning from `was` to `now` (less than a turn), passed bearing `at`.
 inline bool crossed(float was, float now, float at) { return was != now && behind(now, at) < behind(was, at); }
-// How lit a plane is the beam passed `since` degrees ago: 1 as it passes, fading to 0 at AFTERGLOW.
+// How lit an aircraft is the beam passed `since` degrees ago: 1 as it passes, fading to 0 at AFTERGLOW.
 inline float afterglow(float since) { return since >= AFTERGLOW ? 0.0f : 1.0f - since / AFTERGLOW; }
 
 struct Box { int x, y, w, h; };
@@ -145,7 +145,7 @@ inline bool holds(const Box &outer, const Box &inner) {
 inline Box moved(const Box &b, float dx, float dy) {
   return {b.x + (int) std::floor(dx), b.y + (int) std::floor(dy), b.w + 1, b.h + 1};
 }
-// A label's place beside its plane: to the right of the marker, its middle on the plane's height; to the left where the
+// A label's place beside its aircraft: to the right of the marker, its middle on the aircraft's height; to the left where the
 // right has no room; and kept inside the frame.
 inline Box label_box(Point c, int reach, int w, int h, int frame_w, int frame_h, int gap) {
   int x = (int) std::lround(c.x) + reach + gap;
@@ -156,18 +156,18 @@ inline Box label_box(Point c, int reach, int w, int h, int frame_w, int frame_h,
   return {x, y, w, h};
 }
 
-// Labels kept apart, as a radar display de-conflicts its data blocks: each label takes the first spot around its plane
-// that is inside the frame and clear of every label placed before it and of every plane's marker, and one moved off its
-// plane is drawn with a leader line back to it. The spots, in order: beside the plane (right, left), its corners, above
-// and below, then the same eight directions on rings `step` further out (LABEL_RINGS of them). Watched planes are
+// Labels kept apart, as a radar display de-conflicts its data blocks: each label takes the first spot around its aircraft
+// that is inside the frame and clear of every label placed before it and of every aircraft's marker, and one moved off its
+// aircraft is drawn with a leader line back to it. The spots, in order: beside the aircraft (right, left), its corners, above
+// and below, then the same eight directions on rings `step` further out (LABEL_RINGS of them). Watched aircraft are
 // placed first, then the rest in the order given. A label with no clear spot is left out (`shown` false), as a pile of
-// text helps nobody; a watched plane's takes the spot it overlaps least instead, so its label always shows. A label
-// keeps the spot it had (`kept`) while that spot stays clear, so labels hold still while their planes glide. On
+// text helps nobody; a watched aircraft's takes the spot it overlaps least instead, so its label always shows. A label
+// keeps the spot it had (`kept`) while that spot stays clear, so labels hold still while their aircraft glide. On
 // `round` glass a spot is inside the frame only inside its circle.
 constexpr int LABEL_DIRECTIONS = 8, LABEL_RINGS = 6, LABEL_SPOTS = LABEL_DIRECTIONS * (LABEL_RINGS + 1), NO_SPOT = -1;
 
 struct Label {
-  Point c;          // the plane, on the frame
+  Point c;          // the aircraft, on the frame
   int reach = 0;    // from its middle to its marker's edge
   int w = 0, h = 0;
   bool watched = false;
@@ -188,7 +188,7 @@ inline long overlap_area(const Box &a, const Box &b) {
   return w > 0 && h > 0 ? (long) w * h : 0;
 }
 // Spot `spot` of a label: direction spot % 8 (right, left, up-right, down-right, up-left, down-left, up, down), its
-// near edge or corner `reach + gap + ring * step` from the plane.
+// near edge or corner `reach + gap + ring * step` from the aircraft.
 inline Box spot_box(const Label &l, int spot, int gap, int step) {
   const int ring = spot / LABEL_DIRECTIONS, dir = spot % LABEL_DIRECTIONS;
   const int cx = (int) std::lround(l.c.x), cy = (int) std::lround(l.c.y);
@@ -246,7 +246,7 @@ inline std::vector<Placed> place_labels(const std::vector<Label> &labels, int fr
     if (!clear && !l.watched) continue;
     p.shown = true;
     if (best == NO_SPOT) {
-      // Larger than every spot the frame has room for: beside its plane, kept inside the frame as before.
+      // Larger than every spot the frame has room for: beside its aircraft, kept inside the frame as before.
       p.box = label_box(l.c, l.reach, l.w, l.h, frame_w, frame_h, gap);
     } else {
       p.box = spot_box(l, best, gap, step);
@@ -257,7 +257,7 @@ inline std::vector<Placed> place_labels(const std::vector<Label> &labels, int fr
   }
   return out;
 }
-// A leader line from a plane's marker to its label moved away: from the marker's edge toward the nearest point of the
+// A leader line from an aircraft's marker to its label moved away: from the marker's edge toward the nearest point of the
 // box, ending on the box.
 inline std::array<Point, 2> leader(const Label &l, const Box &b) {
   const Point near{std::max<float>(b.x, std::min<float>(l.c.x, b.x + b.w - 1)),
@@ -267,7 +267,7 @@ inline std::array<Point, 2> leader(const Label &l, const Box &b) {
   return {{{l.c.x + dx / d * l.reach, l.c.y + dy / d * l.reach}, near}};
 }
 
-// A label marks a climb or a descent with an arrow ("350↑"). The glass's fonts have no arrows, so the screen draws
+// A label marks a climb or a descent with an arrow ("350↑"). The glass's fonts have no arrows, so the Skyscope draws
 // them itself between the pieces of text a row is cut into here.
 inline constexpr const char *ARROW_UP = "\xE2\x86\x91", *ARROW_DOWN = "\xE2\x86\x93";
 struct Piece {
@@ -304,9 +304,9 @@ inline std::vector<std::string> lines(const std::string &label) {
   return out;
 }
 
-// The plane nearest `x`, `y` on a picture shown at `sx`, `sy` of the one the planes were placed on, within `reach`
+// The aircraft nearest `x`, `y` on a picture shown at `sx`, `sy` of the one the aircraft were placed on, within `reach`
 // pixels of it, at `now`; "" for none.
-// The plane followed comes first: a tap within reach of it (a quarter more, as it is drawn larger) takes it, however
+// The aircraft followed comes first: a tap within reach of it (a quarter more, as it is drawn larger) takes it, however
 // many others are closer in a busy sky.
 constexpr float FOLLOWED_REACH = 1.25f;
 inline std::string pick(const Overlay &o, float x, float y, float reach, uint32_t now, float sx = 1, float sy = 1) {

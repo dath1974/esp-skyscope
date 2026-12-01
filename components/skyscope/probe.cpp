@@ -1,17 +1,17 @@
-// Tests on a real screen without a finger (tests/device_test.py), built in unless `test_api: false`:
+// Tests on a real Skyscope without a finger (tests/device_test.py), built in unless `test_api: false`:
 //
 //   POST /api/touch   {"gesture": "tap" | "hold" | "drag", "x", "y", ["x1", "y1"], ["ms"]}: a touch on the glass,
 //                     at the screen's own coordinates (as LVGL takes them, the rotation applied); answers how long
 //                     it takes
-//   GET  /api/ui      what the glass shows: the status line, the plane's card, the brightness level, the menu (its
+//   GET  /api/ui      what the glass shows: the status line, the aircraft's card, the brightness level, the menu (its
 //                     rows, values and keys, where each key is), its keyboard (the text, the hint and every key) and
 //                     the list over it (its line and items), the question it asks before a restart or a reset, the
-//                     tour's card, the map a swipe went to, and where each plane is, to touch them by
+//                     tour's card, the map a swipe went to, and where each aircraft is, to touch them by
 //   GET  /api/screenshot  what the glass shows, as a picture: a BMP of the screen's own pixels (16-bit, top row first),
 //                     the screen's way up, for docs/screens.md's pictures (tools/screenshots.py)
 //
 // A touch goes in as a second input device beside the touch panel: LVGL reads it as it reads a finger, so the same
-// objects get the same events (a long press, a drag along the brightness strip, a click on a key). While the screen
+// objects get the same events (a long press, a drag along the brightness strip, a click on a key). While the Skyscope
 // is asleep a touch wakes it first, as a finger does (lvgl: resume_on_input). /api/ui is read on the loop, which owns
 // LVGL; the web server's task waits for it.
 #include "skyscope.h"
@@ -167,6 +167,43 @@ void Skyscope::describe_ui_(JsonObject out) {
     for (lv_obj_t *bar : today_bars_) bars.add(lv_obj_get_height(bar));
     place(today["close"].to<JsonObject>(), lv_obj_get_child(lv_obj_get_child(today_, 0), 0));
   }
+  if (radio_page_) {
+    // The radio's page: the tab shown, its line, tiles and gain; the charts' captions and the messages chart's bars;
+    // the table of before and since the mark; the spectrum's and the levels' captions; the Details tiles; its keys.
+    JsonObject radio = out["radio_page"].to<JsonObject>();
+    radio["tab"] = radio_tab_;
+    radio["line"] = text_of(radio_line_);
+    JsonArray tiles = radio["tiles"].to<JsonArray>();
+    for (size_t i = 0; i < 3; ++i)
+      tiles.add(std::string(text_of(radio_values_[i])) + " " + text_of(radio_captions_[i]));
+    radio["gain"] = text_of(radio_gain_);
+    radio["messages"] = text_of(radio_msg_caption_);
+    radio["noise"] = text_of(radio_noise_caption_);
+    JsonArray bars = radio["message_bars"].to<JsonArray>();
+    for (int16_t tall : radio_msg_bars_.tall) bars.add(tall);
+    radio["compare"] = text_of(radio_compare_);
+    JsonArray table = radio["table"].to<JsonArray>();
+    for (auto &row : radio_cells_) {
+      std::string line;
+      for (lv_obj_t *cell : row) line += std::string(line.empty() ? "" : " | ") + text_of(cell);
+      table.add(line);
+    }
+    radio["spectrum"] = text_of(radio_spectrum_caption_);
+    radio["levels"] = text_of(radio_levels_caption_);
+    radio["levels_hint"] = text_of(radio_levels_hint_);
+    radio["waterfall"] = radio_fall_pixels_ != nullptr;
+    JsonArray rows = radio["rows"].to<JsonArray>();
+    for (lv_obj_t *row : radio_rows_)
+      if (row) rows.add(std::string(text_of(lv_obj_get_child(lv_obj_get_parent(row), 1))) + ": " + text_of(row));
+    place(radio["close"].to<JsonObject>(), lv_obj_get_child(lv_obj_get_child(radio_page_, 0), 0));
+    place(radio["mark"].to<JsonObject>(), radio_mark_);
+    JsonArray tabs = radio["tabs"].to<JsonArray>();
+    for (lv_obj_t *t : radio_tabs_) place(tabs.add<JsonObject>(), t);
+    lv_obj_t *gain_row = lv_obj_get_parent(radio_gain_);
+    place(radio["down"].to<JsonObject>(), lv_obj_get_child(gain_row, 0));
+    place(radio["up"].to<JsonObject>(), lv_obj_get_child(gain_row, 2));
+    place(radio["auto"].to<JsonObject>(), lv_obj_get_child(gain_row, 3));
+  }
   if (shown(card_)) {
     JsonObject card = out["card"].to<JsonObject>();
     card["title"] = text_of(card_title_);
@@ -192,8 +229,8 @@ void Skyscope::describe_ui_(JsonObject out) {
     alert["text"] = text_of(alert_text_);
     place(alert, alert_);
   }
-  out["route_points"] = route_points_;  // the followed plane's route as drawn (follow.h route_on), 0 for none
-  // The keys down the left edge while a plane is followed.
+  out["route_points"] = route_points_;  // the followed aircraft's route as drawn (follow.h route_on), 0 for none
+  // The keys down the left edge while an aircraft is followed.
   if (follow_keys_ && shown(follow_keys_)) {
     JsonObject keys = out["follow_keys"].to<JsonObject>();
     if (shown(route_key_)) place(keys["route"].to<JsonObject>(), route_key_);
@@ -201,7 +238,7 @@ void Skyscope::describe_ui_(JsonObject out) {
     place(keys["plane"].to<JsonObject>(), plane_key_);
   }
   JsonArray planes = out["planes"].to<JsonArray>();
-  // Where a finger finds each now (view.h spots): on a sweeping scope, only the planes its beam has painted.
+  // Where a finger finds each now (view.h spots): on a sweeping scope, only the aircraft its beam has painted.
   for (const auto &p : view::spots(view_)) {
     if (p.x < 0 || p.y < 0 || p.x >= width_ || p.y >= height_) continue;
     JsonObject o = planes.add<JsonObject>();
@@ -217,6 +254,7 @@ void Skyscope::describe_ui_(JsonObject out) {
   const std::pair<const char *, lv_obj_t *> named[] = {
       {"cancel", menu_cancel_},  {"save", menu_save_},          {"up", menu_up_},           {"down", menu_down_},
       {"check", menu_fw_check_}, {"install", menu_fw_install_}, {"weather", menu_weather_}, {"today", menu_today_},
+      {"radio", menu_radio_},
       {"tour", menu_tour_},      {"restart", menu_restart_},    {"reset", menu_reset_},
       {"card_mount", menu_card_.mount}, {"card_clear", menu_card_.clear}, {"card_format", menu_card_.format},
       {"card_stop", menu_card_.stop}};

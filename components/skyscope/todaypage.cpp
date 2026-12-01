@@ -1,4 +1,4 @@
-// The day's tally on the glass (today.h): the planes the screen has seen in its range since midnight, the hours they
+// The day's tally on the glass (today.h): the aircraft the Skyscope has seen in its range since midnight, the hours they
 // came in as a chart, today's records, the most common types and operators, and the previous daily totals. The web page has
 // shown it from the start; here it is without a browser. A swipe down from the top edge of the map opens it, and so
 // does the menu. It costs nothing to keep: the worker counts whether or not anyone looks.
@@ -84,7 +84,7 @@ void Skyscope::open_today_() {
     today_stat_captions_[i] = text(tile, ui::fonts.small, c.muted, "");
   }
 
-  // The hours: a bar each, as tall as the planes first seen in it, over the hours of the day; this hour's stands out.
+  // The hours: a bar each, as tall as the aircraft first seen in it, over the hours of the day; this hour's stands out.
   today_chart_ = plain(today_);
   lv_obj_set_size(today_chart_, lv_pct(100), ui::mm(11));
   lv_obj_set_flex_flow(today_chart_, LV_FLEX_FLOW_ROW);
@@ -140,12 +140,12 @@ void Skyscope::refresh_today_() {
     std::copy(std::begin(shared_.book.today().hours), std::end(shared_.book.today().hours), hours);
   }
   const Chrome c = chrome_for_(menu_settings_);
-  // The tiles say the day's numbers; the line says only what they cannot. While a plane is followed elsewhere nothing
+  // The tiles say the day's numbers; the line says only what they cannot. While an aircraft is followed elsewhere nothing
   // is counted: said, so a count standing still is no puzzle.
   const bool following = following_();
   today_texts_.clear();
-  today_texts_.push_back(summary + (following ? ". Not counting while a plane is followed" : ""));
-  set_label(today_line_, stats.empty() ? summary : following ? "Not counting while a plane is followed" : "");
+  today_texts_.push_back(summary + (following ? ". Not counting while an aircraft is followed" : ""));
+  set_label(today_line_, stats.empty() ? summary : following ? "Not counting while an aircraft is followed" : "");
   set_hidden(today_line_, !stats.empty() && !following);
   set_hidden(today_tiles_, stats.empty());
   for (size_t i = 0; i < 3 && i < stats.size(); ++i) {
@@ -160,7 +160,7 @@ void Skyscope::refresh_today_() {
   lv_obj_update_layout(today_chart_);
   const int room = lv_obj_get_height(today_chart_) > 0 ? lv_obj_get_height(today_chart_) : ui::mm(11);
   for (int h = 0; h < 24; ++h) {
-    // An hour with planes shows at least a sliver; one with none, a line along the foot. This hour's is the brightest.
+    // An hour with aircraft shows at least a sliver; one with none, a line along the foot. This hour's is the brightest.
     const int tall = hours[h] ? std::max(ui::px(3), room * hours[h] / most) : std::max(1, ui::px(1));
     if (lv_obj_get_height(today_bars_[h]) != tall) lv_obj_set_height(today_bars_[h], tall);
     lv_obj_set_style_bg_opa(today_bars_[h], h == hour_now ? LV_OPA_COVER : hours[h] ? LV_OPA_60 : LV_OPA_20, 0);

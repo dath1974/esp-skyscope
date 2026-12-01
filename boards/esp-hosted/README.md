@@ -6,7 +6,7 @@ firmware for the ESP32-C6 that gives the P4 board its Wi-Fi, exactly as ESPHome 
 build needs no download, and checked by its SHA-256 at every build.
 
 The P4 board's firmware carries it (`boards/waveshare-p4-lcd-4c.yaml`, `update: platform: esp32_hosted`). At every
-start the screen asks the C6 which version it runs, and if that is not this one it installs this one over the SDIO
+start the Skyscope asks the C6 which version it runs, and if that is not this one it installs this one over the SDIO
 link between the two chips, saying **Updating the Wi-Fi chip** on the glass, then restarts. So the C6 runs what this
 firmware was built for, whatever the board came with.
 
@@ -32,7 +32,7 @@ interrupted install left it with nothing, write this image to it directly with a
    mode.
 3. This image is the C6's application only, with no bootloader or partition table, so it cannot be written on its own
    to an empty C6. Build ESP-Hosted's `slave` project at this version for the `esp32c6` with ESP-IDF instead and flash
-   it whole (`idf.py -p <the adapter's port> flash`), as ESP-Hosted's own instructions say. The screen keeps it up to
+   it whole (`idf.py -p <the adapter's port> flash`), as ESP-Hosted's own instructions say. The Skyscope keeps it up to
    date from then on.
 
 The connector and button are as read from Waveshare's schematic of the 3.4C and 4C

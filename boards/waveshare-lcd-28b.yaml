@@ -4,7 +4,7 @@
 # (EXIO4) and the buzzer (EXIO8); Waveshare counts its pins from 1, ESPHome from 0. The pins, the panel's setup and its
 # timings are those of Waveshare's own demo (ESP32-S3-Touch-LCD-2.8B-Demo, LCD_Driver/ST7701S.c).
 #
-# The board's hardware and sizes only; what the screen does is components/skyscope.
+# The board's hardware and sizes only; what the Skyscope does is components/skyscope.
 
 substitutions:
   # 800 diagonal pixels over 2.8 inches.
@@ -132,7 +132,7 @@ display:
     dimensions: {width: 480, height: 640}
     # The panel has no memory of its own: its whole frame is read from PSRAM all the time, at two bytes a clock.
     # Waveshare's demo runs it at 30 MHz (82 frames a second), which leaves too little of the PSRAM for the rest: the
-    # picture jumps and drawing slows until the watchdog restarts the screen. 12 MHz gives 33 frames a second, which
+    # picture jumps and drawing slows until the watchdog restarts the Skyscope. 12 MHz gives 33 frames a second, which
     # the glass shows as steadily (10 MHz was no better).
     pclk_frequency: 12MHz
     pclk_inverted: false
@@ -229,14 +229,14 @@ lvgl:
   touchscreens:
     - touchscreen_id: touch
   # All of the screen, in PSRAM, as on the other boards. An eighth of it in internal RAM (77 KB) took less of the
-  # PSRAM's time, but left too little internal RAM for a busy sky (each plane shown takes some 1.5 KB of it); with the
+  # PSRAM's time, but left too little internal RAM for a busy sky (each aircraft shown takes some 1.5 KB of it); with the
   # panel's refills leaving the cache as they found it (display: bounce_rows), the PSRAM keeps up with this.
   buffer_size: 100%
   # Pixels in the chip's own byte order, as the panel's data lines take them (display: data_pins).
   byte_order: little_endian
   log_level: WARN
   default_font: font_label
-  # One empty page: the screen builds what it shows in C++ (components/skyscope).
+  # One empty page: the Skyscope builds what it shows in C++ (components/skyscope).
   pages:
     - id: main_page
       bg_color: 0x000000
@@ -245,7 +245,7 @@ font:
   - {file: "gfonts://Roboto Condensed@500", id: font_small, size: "${FONT_SMALL_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
   - {file: "gfonts://Roboto Condensed@500", id: font_label, size: "${FONT_LABEL_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
   - {file: "gfonts://Roboto@500", id: font_title, size: "${FONT_TITLE_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
-  # The screen's name on the splash at the start: its own letters only, large.
+  # The Skyscope's name on the splash at the start: its own letters only, large.
   - {file: "gfonts://Roboto@700", id: font_splash, size: "${FONT_SPLASH_PX}", glyphs: "SKYCOPE", bpp: 4}
 
 skyscope:

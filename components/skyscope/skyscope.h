@@ -1,14 +1,14 @@
 #pragma once
-// Skyscope: live aircraft over a map, fetched and drawn by the screen alone. Two threads share the work:
+// Skyscope: live aircraft over a map, fetched and drawn by the Skyscope alone. Two threads share the work:
 //
-// - The worker task (core 0) does everything slow: it asks the ADS-B exchange for the planes every few seconds and
+// - The worker task (core 0) does everything slow: it asks the ADS-B exchange for the aircraft every few seconds and
 //   fetches, caches and decodes the map's tiles into the base frame.
 // - ESPHome's loop (with LVGL) does everything on the glass: it copies a finished base frame into the map's canvas with
-//   the rings drawn over it, places the planes (overlay.h) and paints them (view.cpp), and answers fingers.
+//   the rings drawn over it, places the aircraft (overlay.h) and paints them (view.cpp), and answers fingers.
 //
 // They meet in `Shared` under `lock_`, and the base frame under `frame_lock_`. The web page and its API (web.cpp) run
 // in the HTTP server's task and only ever read a copy of the settings or hand a new one to the loop. The worker also
-// finds the places typed in the menu (places.h), and the plane followed (follow.h), whose view the loop moves with it.
+// finds the places typed in the menu (places.h), and the aircraft followed (follow.h), whose view the loop moves with it.
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
@@ -83,7 +83,7 @@
 namespace esphome::skyscope {
 using namespace ::sky;
 
-// A plane's photo as the card shows it (photos.h): what the API said, and its pixels, decoded in PSRAM and freed with
+// An aircraft's photo as the card shows it (photos.h): what the API said, and its pixels, decoded in PSRAM and freed with
 // it. Held only while the card shows it, as Planespotters.net's terms ask.
 struct PhotoImage {
   std::string hex;
@@ -96,7 +96,7 @@ struct PhotoImage {
   ~PhotoImage();
 };
 
-// The screen's own IPv4 address on its network, "" while it has none.
+// The Skyscope's own IPv4 address on its network, "" while it has none.
 std::string own_address();
 
 class Skyscope : public Component,
@@ -122,7 +122,7 @@ class Skyscope : public Component,
     font_label_ = label;
     font_title_ = title;
   }
-  // A large font for the screen's name on the splash (splash.cpp); without one, the title's.
+  // A large font for the Skyscope's name on the splash (splash.cpp); without one, the title's.
   void set_font_splash(font::Font *f) { font_splash_ = f; }
   void set_dpi(float dpi) { dpi_ = dpi; }
   void set_tile_scale(int scale) { tile_scale_ = scale; }
@@ -142,11 +142,24 @@ class Skyscope : public Component,
   void set_radio(int gain_tenths, int ppm) {
     radio_config_.gain_tenths = gain_tenths;
     radio_config_.ppm = ppm;
+    // The board file's gain is the setting's until the settings stored say another (load_settings_ comes after).
+    settings_.radio_gain = sky::hearing::snapped(gain_tenths);
   }
 #endif
+  // A chart's bars on the radio's page (radiopage.cpp), as it draws them: each one's height and opacity, oldest first,
+  // whether a mark falls on it, and how many slots across the chart.
+  struct RadioBars {
+    std::vector<int16_t> tall;
+    std::vector<uint8_t> opa;
+    std::vector<uint8_t> marks;
+    uint32_t color = 0, mark_color = 0;
+    int slots = 1;
+  };
+  static constexpr size_t RADIO_ROWS = 15;  // the Details tab's tiles, at most
+  static constexpr int RADIO_TABS = 3;      // Hearing, Spectrum, Details
 #ifdef USE_SKYSCOPE_SPEAKER
-  // The screen's own sounds (sound.cpp), on a speaker of the mixer's; and the media player sharing the speaker, whose
-  // volume is the screen's.
+  // The Skyscope's own sounds (sound.cpp), on a speaker of the mixer's; and the media player sharing the speaker, whose
+  // volume is the Skyscope's.
   void set_speaker(speaker::Speaker *s) { speaker_ = s; }
 #ifdef USE_MEDIA_PLAYER
   void set_media_player(media_player::MediaPlayer *p) { media_player_ = p; }
@@ -168,15 +181,15 @@ class Skyscope : public Component,
   void on_ota_global_state(ota::OTAState state, float progress, uint8_t error, ota::OTAComponent *component) override;
 #endif
 
-  // For Home Assistant, through ESPHome's own API (home-assistant.yaml): what the screen sees, and the screen itself.
-  // Each alert as it comes: its kind ("watched", "emergency"), the plane's name and the words.
+  // For Home Assistant, through ESPHome's own API (home-assistant.yaml): what the Skyscope sees, and the Skyscope itself.
+  // Each alert as it comes: its kind ("watched", "emergency"), the aircraft's name and the words.
   void add_on_alert_callback(std::function<void(std::string, std::string, std::string)> &&f) {
     alert_callbacks_.add(std::move(f));
   }
   const std::string &last_alert() const { return last_alert_; }
-  uint32_t planes_in_range();   // in the last report around the place
-  uint32_t planes_today();      // told apart by their address, since local midnight
-  std::string nearest_plane();  // its name, "" for none
+  uint32_t aircraft_in_range();  // in the last report around the place
+  uint32_t aircraft_today();     // told apart by their address, since local midnight
+  std::string nearest_aircraft();  // its name, "" for none
   float nearest_nm();           // NAN for none
   float nearest_altitude_ft();  // NAN for none, or on the ground
   std::string followed_state();  // "" while none is followed; else looking, live, lost, landed or gave_up
@@ -217,39 +230,43 @@ class Skyscope : public Component,
     uint32_t settings_rev = 0;
     tiles::Plan plan;
     uint32_t plan_rev = 0;
-    // The plan of the next step while a plane is followed, for the worker to draw ahead (follow.h next_center); no
+    // The plan of the next step while an aircraft is followed, for the worker to draw ahead (follow.h next_center); no
     // tiles for none.
     tiles::Plan ahead;
     uint32_t ahead_rev = 0;
     bool online = false;
-    bool offline = false;  // the screen runs on its radio alone, off a network (offline.h)
-    bool asleep = false;  // the screen is off: no tiles are asked for, and planes only as asleep.h says
+    bool offline = false;  // the Skyscope runs on its radio alone, off a network (offline.h)
+    bool asleep = false;  // the screen is off: no tiles are asked for, and aircraft only as asleep.h says
     bool updating = false;  // new firmware is on its way in: nothing else is asked for
+    bool radio_page = false;  // the radio's page is open: the aircraft an exchange lists nearby are asked for
     // worker -> loop
     std::vector<feed::Flight> flights;
     uint32_t flights_rev = 0;
     uint32_t feed_at = 0;  // millis() of the last good answer
+    // For the radio's page: the aircraft in the air an exchange listed within hearing::REACH_NM, and when (0 for none).
+    std::vector<hearing::Online> online_near;
+    uint32_t online_at = 0;
     providers::Providers providers;  // each exchange's record: waiting, failures, pace (providers.h)
     Feed feed_source = ADSB_FI;      // the exchange the last good report came from
-    bool feed_simulated = false;     // and its planes were made up: a receiver's or a test's (feed.h credit)
+    bool feed_simulated = false;     // and its aircraft were made up: a receiver's or a test's (feed.h credit)
     uint32_t frame_rev = 0, frame_plan_rev = 0;  // the base frame changed, for that plan
     int tiles_done = 0, tiles_total = 0;
     std::string tile_error;
     // How long the last report took: its download, reading its JSON (both on the worker), and its bytes.
     uint32_t fetch_ms = 0, parse_ms = 0, reply_bytes = 0;
     uint32_t feed_every_ms = 0;
-    // The watched planes and emergencies in range in the last report around the place (sightings.h alerting), and
+    // The watched aircraft and emergencies in range in the last report around the place (sightings.h alerting), and
     // millis() of that report: what keeps the screen on (Settings alert_awake).
     uint32_t alerting = 0, alerting_at = 0;
     size_t cached_tiles = 0;  // the worker's tile cache, entries
-    // Since the screen started: tiles fetched from their servers (and their bytes) and found in the cache, the cache's
+    // Since the Skyscope started: tiles fetched from their servers (and their bytes) and found in the cache, the cache's
     // bytes now, and frames shown whole again from the one kept (worker.cpp) with no tile drawn.
     uint32_t tiles_fetched = 0, tiles_from_cache = 0, frames_again = 0;
     uint64_t tile_bytes_fetched = 0;
     // How long the map takes, on the worker: a tile's download, its read from the card, its decoding (PNG or JPEG) and
     // its laying into the frame; frames drawn from their tiles, from the plan to the last; the last frame, where it
     // came from ("tiles", "kept", "ahead", or "ahead, part" with the rest drawn after) and the tiles it drew; and the
-    // frames and tiles drawn ahead for a plane followed.
+    // frames and tiles drawn ahead for an aircraft followed.
     struct TileTimes {
       tiles::Spent fetch, card, png, jpeg, lay, frames;
       uint32_t frame_ms = 0, frame_tiles = 0, frames_ahead = 0, tiles_ahead = 0;
@@ -277,7 +294,7 @@ class Skyscope : public Component,
       std::string latest, summary, release_url, error;
       float progress = 0;  // percent, while installing
     } firmware;
-    // loop -> worker: the view's middle while a plane is followed (follow.h). worker -> loop: that plane as the reports
+    // loop -> worker: the view's middle while an aircraft is followed (follow.h). worker -> loop: that aircraft as the reports
     // have seen it, for the follow named in follower_for.
     follow::Center center;
     uint32_t center_rev = 0;
@@ -285,17 +302,17 @@ class Skyscope : public Component,
     std::string follower_for;
     uint32_t follower_rev = 0;
     follow::Route route;  // where it flies from and to (follow.h)
-    // loop -> worker: the plane picked on the glass, for the route on its card; worker -> loop: that route.
+    // loop -> worker: the aircraft picked on the glass, for the route on its card; worker -> loop: that route.
     follow::RouteAsk route_ask;
     uint32_t route_ask_rev = 0;
     follow::Route picked_route;
     uint32_t picked_route_rev = 0;
-    // loop -> worker: the plane whose photo the card wants ("" for none: the one held is let go); worker -> loop: it.
+    // loop -> worker: the aircraft whose photo the card wants ("" for none: the one held is let go); worker -> loop: it.
     std::string photo_ask;
     uint32_t photo_ask_rev = 0;
     std::shared_ptr<const PhotoImage> photo;
     uint32_t photo_rev = 0;
-    // worker -> loop and web: what the screen has seen in its range (sightings.h), and the alerts not shown yet.
+    // worker -> loop and web: what the Skyscope has seen in its range (sightings.h), and the alerts not shown yet.
     sightings::Book book;
     uint32_t book_rev = 0;
 #ifdef SKYSCOPE_TEST_API
@@ -304,7 +321,7 @@ class Skyscope : public Component,
     std::unique_ptr<sightings::Book> book_aside;
 #endif
     std::vector<sightings::Alert> alerts;
-    // loop -> worker: a place to find, typed in the menu, or where the screen is (`search_here`, nothing typed);
+    // loop -> worker: a place to find, typed in the menu, or where the Skyscope is (`search_here`, nothing typed);
     // worker -> loop: what was found for the search found_rev.
     std::string search;
     bool search_here = false;
@@ -316,7 +333,7 @@ class Skyscope : public Component,
     std::shared_ptr<const weather::Report> weather;
     // The map card (card.h). web -> worker: an area to download (for download_ask), a download to stop (stop_ask), the
     // card to look for again (mount_ask). worker -> loop and web: the card and the download as they are.
-    // clear_ask: the screen's tiles cleared; format_ask: the card formatted (mounted first if it has no FAT32);
+    // clear_ask: the Skyscope's tiles cleared; format_ask: the card formatted (mounted first if it has no FAT32);
     // count_ask: what is on it counted again, where tiles were written since the last count (the menu or the page
     // opened on it).
     card::Area download;
@@ -328,7 +345,7 @@ class Skyscope : public Component,
       uint64_t total = 0, free = 0;
       uint32_t cluster = 0;  // its clusters' bytes, 0 while not known
       card::About about;  // what the card says of itself
-      card::Tally tally;  // what the screen keeps on it, as last counted
+      card::Tally tally;  // what the Skyscope keeps on it, as last counted
       bool formatting = false;
       // Tiles cleared away and still being deleted, and how many files and folders went so far.
       bool clearing = false;
@@ -363,12 +380,12 @@ class Skyscope : public Component,
   void wake_by_clock_();
   // The rest of turning the screen on, once LVGL runs again: at a touch, the clock, Home Assistant or an alert.
   void wake_(uint32_t now);
-  // A watched plane or an emergency in range, and the person asked for the screen to stay on for one (asleep.h).
+  // A watched aircraft or an emergency in range, and the person asked for the Skyscope to stay on for one (asleep.h).
   bool held_awake_(uint32_t now);
   void use_timezone_();  // settings_.timezone to the clock
   // The brightness strip down the right edge.
   void on_dimmer_(lv_event_t *e);
-  // The volume strip down the left edge, on a screen with a speaker: as the brightness strip, for the volume.
+  // The volume strip down the left edge, on a Skyscope with a speaker: as the brightness strip, for the volume.
   void on_volume_strip_(lv_event_t *e);
   // A drag along either strip: up or down from where it started, the level it gives, and the bar beside it.
   int strip_level_(int32_t y, int lowest) const;
@@ -389,7 +406,7 @@ class Skyscope : public Component,
   // A question over everything (menu.cpp), asked before what cannot be undone: Cancel, and a key that does it.
   void ask_(const std::string &title, const std::string &body, const char *yes, std::function<void()> &&then);
   void close_ask_();
-  // Everything the screen keeps erased, and a restart as a new screen (skyscope.cpp): the menu's Factory reset, and
+  // Everything the Skyscope keeps erased, and a restart as a new Skyscope (skyscope.cpp): the menu's Factory reset, and
   // POST /api/reset. The map card is left as it is.
   void factory_reset_();
   // The tour of what a finger does here (tour.h, tour.cpp): shown over the map while settings_.tour is set.
@@ -408,7 +425,7 @@ class Skyscope : public Component,
   // The keyboard (editor.cpp), over the menu: a row's value, a place to find, or a Wi-Fi network's name or password.
   // Over the color picker: one of its channels, or its color whole.
   enum Typing : uint8_t { TYPING_ROW, TYPING_PLACE, TYPING_NETWORK, TYPING_PASSWORD, TYPING_CHANNEL, TYPING_COLOR };
-  // A place to find (editor.cpp): `q` typed, or nothing for where the screen is; its list opened to wait for it.
+  // A place to find (editor.cpp): `q` typed, or nothing for where the Skyscope is; its list opened to wait for it.
   void search_place_(const std::string &q);
   void open_row_editor_(int row);
   void open_editor_(Typing what, const std::string &title, const std::string &text, keyboard::Pad pad, size_t most,
@@ -452,9 +469,9 @@ class Skyscope : public Component,
 #endif
   }
   void begin_preview_();
-  bool freeze_();       // the picture taken, the live planes hidden
+  bool freeze_();       // the picture taken, the live aircraft hidden
   void draw_frozen_();  // the picture into the canvas, as the view previewed shows it
-  void unfreeze_();     // a frame of the plan's own is in the canvas: the live planes again
+  void unfreeze_();     // a frame of the plan's own is in the canvas: the live aircraft again
   void end_pinch_();
   void settle_preview_();
   void use_view_(const Settings &s, const follow::Center *center = nullptr);
@@ -479,7 +496,16 @@ class Skyscope : public Component,
   void open_today_();
   void refresh_today_();
   void close_today_();
-  // The splash at the start (splash.cpp): the emblem turning to rest over the screen's name, then gone.
+  // The radio's page on the glass (radiopage.cpp), on a Skyscope with a radio: the menu's Radio opens it.
+  void open_radio_page_();
+  void refresh_radio_page_();
+  void close_radio_page_();
+  void refresh_radio_spectrum_();  // a new spectrum line, as often as the radio has one
+  void show_radio_tab_(int tab);
+  // The page's keys: the gain a step down or up or the tuner's own, Mark, Close, and the tabs from RADIO_TAB on.
+  enum RadioKey : int { RADIO_DOWN = -1, RADIO_UP = 1, RADIO_AUTO = 2, RADIO_MARK = 3, RADIO_CLOSE = 4, RADIO_TAB = 10 };
+  void radio_key_(int what);
+  // The splash at the start (splash.cpp): the emblem turning to rest over the Skyscope's name, then gone.
   void start_splash_();
   void splash_tick_(uint32_t now);
   void stay_on_top_();
@@ -509,7 +535,7 @@ class Skyscope : public Component,
   void touch_lock_tick_(uint32_t now);
   uint32_t probe_busy_until_{0};  // the web server's task: the touch under way ends then
 #endif
-  // The colors of what lies over the map: the radar's phosphor on a scope, else the screen's own.
+  // The colors of what lies over the map: the radar's phosphor on a scope, else the Skyscope's own.
   struct Chrome { uint32_t ink, muted, card, accent; };
   Chrome chrome_() const;
   static Chrome chrome_for_(const Settings &s);
@@ -525,9 +551,9 @@ class Skyscope : public Component,
   __attribute__((noinline)) void metrics_reply_(AsyncWebServerRequest *request);
   // The map card's state for the API (web.cpp), from a copy of Shared::Card.
   void card_json_(JsonObject out, const Shared::Card &c) const;
-  // Off a network, a screen with a radio shows the radar from it alone (offline.h). shown_ is settings_ as the glass
+  // Off a network, a Skyscope with a radio shows the radar from it alone (offline.h). shown_ is settings_ as the glass
   // shows them: the same, or offline::shown of them. Drawing goes by shown_; what is saved and edited is settings_.
-  // Following a plane (follow.h) moves the view's middle with it, and so shown_ is follow::shown of them too.
+  // Following an aircraft (follow.h) moves the view's middle with it, and so shown_ is follow::shown of them too.
   const Settings &shown_() const { return shown_settings_; }
   void reshow_();  // shown_settings_ again, from settings_, offline_ and center_
   void go_offline_(bool offline);
@@ -542,7 +568,7 @@ class Skyscope : public Component,
   void install_firmware_();
 
   web_server_base::WebServerBase *base_{nullptr};
-  Networks *known_networks_{nullptr};  // the networks the screen knows, first choice first (networks.h)
+  Networks *known_networks_{nullptr};  // the networks the Skyscope knows, first choice first (networks.h)
   lvgl::LvglComponent *lvgl_{nullptr};
 #ifdef USE_TIME
   time::RealTimeClock *clock_{nullptr};
@@ -559,7 +585,7 @@ class Skyscope : public Component,
   card_io::Config card_config_;
 #ifdef USE_SKYSCOPE_RADIO
   Radio::Config radio_config_;
-  std::unique_ptr<Radio> radio_;  // the screen's own radio (radio.h), from setup on
+  std::unique_ptr<Radio> radio_;  // the Skyscope's own radio (radio.h), from setup on
 #endif
   std::string agent_{"esp-skyscope"}, setup_network_, version_;
 
@@ -569,17 +595,17 @@ class Skyscope : public Component,
   bool offline_{false}, offline_card_{false};  // offline_card_: offline_settings_ were made with a map card in
   Settings offline_settings_;  // offline::shown(settings_), while offline_
   Settings shown_settings_;
-  // The plane followed (follow.h): the view's middle, the plane as the worker last told of it and for which follow, and
+  // The aircraft followed (follow.h): the view's middle, the aircraft as the worker last told of it and for which follow, and
   // the middle the view had when a preview began (preview.cpp), for its Cancel.
   follow::Center center_, held_center_;
   follow::Follower follower_;
   std::string follower_for_;
   uint32_t follower_rev_{0};
-  // Since when the screen has been on and online to ask for the plane: no stop is decided before it has had the time
-  // to (asleep, nothing is asked, and the plane only looks lost).
+  // Since when the Skyscope has been on and online to ask for the aircraft: no stop is decided before it has had the time
+  // to (asleep, nothing is asked, and the aircraft only looks lost).
   uint32_t follow_asking_since_{0};
   follow::Trail trail_;  // its way so far, for its track (follow.h)
-  std::string ranged_hex_;  // the plane last put at its own range on being followed (follow_tick_)
+  std::string ranged_hex_;  // the aircraft last put at its own range on being followed (follow_tick_)
   // The view of the next step, as given to the worker to draw ahead (follow.h next_center), and when it was last
   // looked at; ahead_.on false for none.
   follow::Center ahead_;
@@ -589,18 +615,18 @@ class Skyscope : public Component,
   void drop_ahead_();
   tiles::Plan plan_for_(const Settings &shown) const;
   bool following_() const { return center_.on; }
-  void follow_tick_(uint32_t now);  // the follower from the worker, the view moved with the plane, a landing's stop
+  void follow_tick_(uint32_t now);  // the follower from the worker, the view moved with the aircraft, a landing's stop
   // The view's middle there (and the range `range_nm`, where it is one), its frame planned, the glass as it was moved
   // to it meanwhile.
   void set_center_(const follow::Center &c, int range_nm = 0);
-  // The keys down the left edge while a plane is followed: the whole route in view, the range the screen had before
-  // following changed it, or the plane at its own range (follow.h plane_range_nm). show_plane_ also begins following,
-  // at that range; `range_nm` 0 is the plane's own.
+  // The keys down the left edge while an aircraft is followed: the whole route in view, the range the Skyscope had before
+  // following changed it, or the aircraft at its own range (follow.h plane_range_nm). show_plane_ also begins following,
+  // at that range; `range_nm` 0 is the aircraft's own.
   void show_route_();
   void show_plane_(int range_nm = 0);
   void refresh_follow_keys_();
   follow::Route route_;
-  bool route_view_{false};  // the whole route is in view: the view moves only once the plane would leave it
+  bool route_view_{false};  // the whole route is in view: the view moves only once the aircraft would leave it
   lv_obj_t *follow_keys_{nullptr}, *route_key_{nullptr}, *own_key_{nullptr}, *plane_key_{nullptr};
   // Their symbols, drawn (the fonts have none): the route's leg and the sight's four ticks, their points kept here as
   // LVGL keeps only a pointer to them.
@@ -614,7 +640,7 @@ class Skyscope : public Component,
   lv_point_precise_t card_arrow_points_[5]{};
   int card_arrow_way_{0};
   size_t route_points_{0};  // the route's points on the glass in the last overlay, for the test API
-  void follow_picked_();  // the card's Follow, or Stop following, for the plane picked
+  void follow_picked_();  // the card's Follow, or Stop following, for the aircraft picked
   lv_obj_t *card_follow_{nullptr};
   ESPPreferenceObject pref_;
   uint32_t save_at_{0};
@@ -622,7 +648,7 @@ class Skyscope : public Component,
   int width_{0}, height_{0};
   tiles::Plan plan_;
   uint32_t plan_rev_{0};
-  // seen_flights_rev_ AGAIN: the planes are drawn again on the next loop, even before any report (a radar sweeps with
+  // seen_flights_rev_ AGAIN: the aircraft are drawn again on the next loop, even before any report (a radar sweeps with
   // none).
   static constexpr uint32_t AGAIN = UINT32_MAX;
   uint32_t seen_flights_rev_{AGAIN}, tracked_rev_{0}, seen_frame_rev_{0}, framed_plan_rev_{0}, copied_at_{0};
@@ -634,7 +660,7 @@ class Skyscope : public Component,
   overlay::Tracks tracks_;
   std::string picked_;
   size_t shown_count_{0};
-  // How long the loop took over the last report (placing its planes, the plane layer's update), and the longest yet.
+  // How long the loop took over the last report (placing its aircraft, the aircraft layer's update), and the longest yet.
   float report_ms_{0}, report_ms_max_{0};
   // ESPHome's loop as this component sees it, over the last five seconds: passes a second and the longest gap.
   uint32_t loop_last_us_{0}, loop_passes_{0}, loop_window_start_{0}, steps_from_{0};
@@ -644,7 +670,7 @@ class Skyscope : public Component,
   uint32_t address_until_{0}, last_tick_{0}, last_status_{0};
   bool asleep_{false};
   bool wake_asked_{false};  // the screen woken by something but a finger: the probe, the clock, Home Assistant
-  // An install: the screen says so, and the worker rests, until the screen restarts or the install fails.
+  // An install: the Skyscope says so, and the worker rests, until the Skyscope restarts or the install fails.
   firmware::Tracker install_;
 #ifdef USE_UPDATE
   http_request::HttpRequestUpdate *firmware_{nullptr};
@@ -675,7 +701,7 @@ class Skyscope : public Component,
   void sound_tick_(uint32_t now);
   void apply_volume_();
   bool bed_dark_{false};  // bedtime turned the screen off, and nothing has turned it on since
-  bool bed_held_{false};  // bedtime came while a watched plane or an emergency held the screen on: dark once it goes
+  bool bed_held_{false};  // bedtime came while a watched aircraft or an emergency held the screen on: dark once it goes
   // An alert turned the screen on at woken_at_, and no finger has touched it since: dark again once it is over.
   bool woken_by_alert_{false};
   uint32_t woken_at_{0};
@@ -703,7 +729,8 @@ class Skyscope : public Component,
   std::vector<lv_obj_t *> menu_switches_;  // by row: the switch of a flag that is on or off, nullptr for the others
   lv_obj_t *menu_wifi_{nullptr}, *menu_wifi_value_{nullptr};
   // The menu's keys that are no setting: the pages, the tour, a restart and the factory reset.
-  lv_obj_t *menu_weather_{nullptr}, *menu_today_{nullptr}, *menu_tour_{nullptr}, *menu_restart_{nullptr};
+  lv_obj_t *menu_weather_{nullptr}, *menu_today_{nullptr}, *menu_radio_{nullptr}, *menu_tour_{nullptr},
+      *menu_restart_{nullptr};
   lv_obj_t *menu_reset_{nullptr};
   // The map card's part of the menu (menu.cpp): its lines, its space as a bar of four parts (the tiles, the log,
   // everything else, and free) over their legend, and its keys. menu_card_shown_ holds what shows only with a card.
@@ -719,7 +746,7 @@ class Skyscope : public Component,
   lv_obj_t *ask_page_{nullptr}, *ask_yes_{nullptr}, *ask_no_{nullptr}, *ask_title_{nullptr};
   std::function<void()> ask_then_;
   uint32_t ask_at_{0};  // when it came up: its keys take no tap in its first moment
-  bool resetting_{false};  // a factory reset is under way: the screen says so, and nothing more is stored
+  bool resetting_{false};  // a factory reset is under way: the Skyscope says so, and nothing more is stored
   // The tour: where it is, its card and the card's parts, and when the glass was last looked at for it.
   tour::Guide tour_guide_;
   lv_obj_t *tour_{nullptr}, *tour_dots_{nullptr}, *tour_title_{nullptr}, *tour_body_{nullptr};
@@ -729,7 +756,7 @@ class Skyscope : public Component,
   lv_obj_t *editor_{nullptr}, *editor_title_{nullptr}, *editor_field_{nullptr}, *editor_text_{nullptr};
   lv_obj_t *editor_cursor_{nullptr}, *editor_hint_{nullptr}, *editor_keys_{nullptr}, *editor_done_key_{nullptr};
   lv_obj_t *editor_show_{nullptr};
-  lv_obj_t *editor_locate_{nullptr};  // the place's Locate: where the screen is, for nothing typed
+  lv_obj_t *editor_locate_{nullptr};  // the place's Locate: where the Skyscope is, for nothing typed
   Typing typing_{TYPING_ROW};
   int typing_row_{-1};
   keyboard::Board board_;
@@ -766,22 +793,22 @@ class Skyscope : public Component,
   std::vector<Network> listed_networks_;
   uint32_t scanning_until_{0};  // a scan asked for, until it answers or this
   std::string network_name_;   // the network whose password is being typed
-  std::string joining_;        // the network the screen restarts to join
-  bool asked_where_{false};    // the menu opened by itself, once, for a screen with no place yet
+  std::string joining_;        // the network the Skyscope restarts to join
+  bool asked_where_{false};    // the menu opened by itself, once, for a Skyscope with no place yet
   uint32_t menu_install_armed_until_{0};  // Install takes a second tap before this
   uint32_t menu_checking_until_{0}, menu_checking_from_{0};  // a check asked for in the menu, and the reports then
   uint32_t firmware_reports_{0};  // the update entity's reports so far
   bool long_pressed_{false};  // the click that ends a long press (which opened the menu) is no tap
   lv_point_t pressed_at_{};   // where the finger on the map came down
-  // The card of the plane picked: its title, and rows of its type, its motion, its operator and route, and which way to
+  // The card of the aircraft picked: its title, and rows of its type, its motion, its operator and route, and which way to
   // look for it from the place (overlay.h sight_text).
   lv_obj_t *card_{nullptr}, *card_title_{nullptr}, *card_rows_[4]{};
-  // The picked plane's route (follow.h), as the worker found it, and the plane it was asked for.
+  // The picked aircraft's route (follow.h), as the worker found it, and the aircraft it was asked for.
   follow::Route picked_route_;
   uint32_t picked_route_rev_{0};
   std::string route_asked_hex_, route_asked_callsign_;
   void ask_picked_route_(const feed::Flight &f);
-  // The picked plane's photo (photos.h): beside the QR code of its page, with its photographer under them.
+  // The picked aircraft's photo (photos.h): beside the QR code of its page, with its photographer under them.
   lv_obj_t *card_photo_{nullptr}, *card_photo_image_{nullptr}, *card_qr_{nullptr}, *card_photo_credit_{nullptr};
   std::shared_ptr<const PhotoImage> photo_;
   lv_image_dsc_t photo_dsc_{};
@@ -789,8 +816,8 @@ class Skyscope : public Component,
   uint32_t photo_rev_{0};
   void ask_photo_(const std::string &hex);  // "" lets the one held go
   void show_photo_();
-  // An alert (sightings.h) along the top of the glass for a while: a watched plane come into range, or an emergency.
-  // A tap picks the plane; Home Assistant hears of each one (on_alert).
+  // An alert (sightings.h) along the top of the glass for a while: a watched aircraft come into range, or an emergency.
+  // A tap picks the aircraft; Home Assistant hears of each one (on_alert).
   lv_obj_t *alert_{nullptr}, *alert_text_{nullptr};
   uint32_t alert_until_{0};
   std::string alert_hex_;
@@ -861,6 +888,24 @@ class Skyscope : public Component,
   lv_obj_t *today_tiles_{nullptr}, *today_stat_values_[3]{}, *today_stat_captions_[3]{};
   std::vector<std::string> today_texts_;
   uint32_t today_rev_{0}, today_at_{0};
+  // The radio's page: its objects (the head, the tabs and their bodies; Hearing's tiles, charts and table of before and
+  // since the mark; Spectrum's line, waterfall and levels; Details' tiles), the charts' bars, the last minute heard,
+  // the trial of before and after, the counts last looked at and when, and the last spectrum line taken.
+  lv_obj_t *radio_page_{nullptr}, *radio_line_{nullptr}, *radio_gain_{nullptr}, *radio_mark_{nullptr};
+  lv_obj_t *radio_tabs_[RADIO_TABS]{}, *radio_bodies_[RADIO_TABS]{};
+  lv_obj_t *radio_values_[3]{}, *radio_captions_[3]{}, *radio_compare_{nullptr}, *radio_cells_[3][6]{};
+  lv_obj_t *radio_msg_chart_{nullptr}, *radio_noise_chart_{nullptr}, *radio_msg_caption_{nullptr},
+      *radio_noise_caption_{nullptr}, *radio_rows_[RADIO_ROWS]{};
+  lv_obj_t *radio_spectrum_{nullptr}, *radio_spectrum_caption_{nullptr}, *radio_fall_{nullptr},
+      *radio_levels_{nullptr}, *radio_levels_caption_{nullptr}, *radio_levels_hint_{nullptr};
+  uint16_t *radio_fall_pixels_{nullptr};  // the waterfall's, in PSRAM
+  int radio_fall_wide_{0}, radio_fall_tall_{0}, radio_tab_{0};
+  RadioBars radio_msg_bars_, radio_noise_bars_, radio_spectrum_bars_, radio_level_bars_;
+  sky::hearing::History radio_history_;
+  sky::hearing::Trial radio_trial_;
+  bool radio_mark_due_{false};
+  sky::hearing::Snapshot radio_snapshot_;
+  uint32_t radio_snapshot_at_{0}, radio_page_at_{0}, radio_spectrum_seq_{0};
   // The splash: its page, the emblem and the pixels it is drawn into (freed with it), when it began, and its frames.
   lv_obj_t *splash_{nullptr}, *splash_canvas_{nullptr}, *splash_name_{nullptr}, *splash_line_{nullptr};
   std::unique_ptr<emblem::Emblem> splash_emblem_;
@@ -879,7 +924,7 @@ class Skyscope : public Component,
   std::string body_;
 };
 
-// Each alert as it comes (__init__.py on_alert): its kind, the plane's name, and the words.
+// Each alert as it comes (__init__.py on_alert): its kind, the aircraft's name, and the words.
 class AlertTrigger : public Trigger<std::string, std::string, std::string> {
  public:
   explicit AlertTrigger(Skyscope *parent) {

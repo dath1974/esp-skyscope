@@ -1,8 +1,8 @@
-// The emblem (components/skyscope/emblem.h) drawn without a screen:
+// The emblem (components/skyscope/emblem.h) drawn without a Skyscope:
 //
 //     make emblem             (writes docs/emblem.svg, and tests/build/emblem.png to look at)
 //
-// The PNG is the emblem as the screen's own code draws it, still and at a few moments of the splash's turn; the SVG is
+// The PNG is the emblem as the Skyscope's own code draws it, still and at a few moments of the splash's turn; the SVG is
 // the same shapes from the same sizes, for the README and the web page's icon.
 #include <cstdint>
 #include <cstdio>
@@ -131,7 +131,7 @@ static std::string svg(const emblem::Colors &c, bool compact) {
         TICK_STROKE * 100, tick % 30 == 0 ? 1.0 : tick % 10 == 0 ? 0.72 : 0.45);
   }
   out += "</g>\n";
-  // The plane the beam has just passed, and the others as faint as the beam left them.
+  // The aircraft the beam has just passed, and the others as faint as the beam left them.
   for (const Blip &b : BLIPS) {
     float behind = std::fmod(REST_DEGREES - b.bearing + 360, 360.0f);
     float x, y;

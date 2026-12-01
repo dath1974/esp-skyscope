@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""The files a release publishes on GitHub Pages: the firmware, and the manifests the screens read.
+"""The files a release publishes on GitHub Pages: the firmware, and the manifests the Skyscopes read.
 
     tools/release_site.py <version> <out dir> --builds <dir> [--boards <dir>] [--summary TEXT] [--release-url URL]
 
 Every board in boards/ (or --boards) is published, from ESPHome's build of it in <dir>/skyscope-<board>/build (as
-skyscope.yaml's build_path puts it), each in a folder of its own: <board>/manifest.json, which a screen of that board
+skyscope.yaml's build_path puts it), each in a folder of its own: <board>/manifest.json, which a Skyscope of that board
 asks for (skyscope.yaml: update:), beside its firmware. A screen is offered only its own board's firmware, so two boards
 may share a chip.
 
-The manifest is ESP Web Tools' (the same file installs a screen from a browser, with the factory image), with the
+The manifest is ESP Web Tools' (the same file installs a Skyscope from a browser, with the factory image), with the
 `ota` part ESPHome's http_request update reads: the update image's path (beside the manifest), its MD5, a summary and
 the release's page. Its one build is named by the board's chip as ESPHOME_VARIANT names it ("ESP32-S3"), which the
-update check requires. The firmware files carry the version and the board in their names, so a screen never gets a
+update check requires. The firmware files carry the version and the board in their names, so a Skyscope never gets a
 stale copy from a cache, and the GitHub release can hold every board's.
 """
 

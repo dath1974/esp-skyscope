@@ -3,7 +3,7 @@
 # the reset lines of the display (EXIO0) and the touch panel (EXIO1). An AMOLED has no backlight: the panel's own
 # brightness (DCS 0x51) stands in for it.
 #
-# The board's hardware and sizes only; what the screen does is components/skyscope.
+# The board's hardware and sizes only; what the Skyscope does is components/skyscope.
 
 substitutions:
   # 750 diagonal pixels over 2.41 inches.
@@ -107,7 +107,7 @@ lvgl:
   buffer_size: 100%
   log_level: WARN
   default_font: font_label
-  # One empty page: the screen builds what it shows in C++ (components/skyscope).
+  # One empty page: the Skyscope builds what it shows in C++ (components/skyscope).
   pages:
     - id: main_page
       bg_color: 0x000000
@@ -116,7 +116,7 @@ font:
   - {file: "gfonts://Roboto Condensed@500", id: font_small, size: "${FONT_SMALL_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
   - {file: "gfonts://Roboto Condensed@500", id: font_label, size: "${FONT_LABEL_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
   - {file: "gfonts://Roboto@500", id: font_title, size: "${FONT_TITLE_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
-  # The screen's name on the splash at the start: its own letters only, large.
+  # The Skyscope's name on the splash at the start: its own letters only, large.
   - {file: "gfonts://Roboto@700", id: font_splash, size: "${FONT_SPLASH_PX}", glyphs: "SKYCOPE", bpp: 4}
 
 skyscope:

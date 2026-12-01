@@ -1,11 +1,11 @@
-// The screen's sounds (sound.h), on a board with a speaker. Each cue's samples are made the first time it is wanted and
+// The Skyscope's sounds (sound.h), on a board with a speaker. Each cue's samples are made the first time it is wanted and
 // kept (in PSRAM); a cue is handed to the speaker a piece at a time on each pass of the loop, as much as its buffer
 // takes, so the loop never waits on it. The speaker is one source of the board's mixer, beside Home Assistant's media
 // player: both play at once, and the mixer's source stops by itself once nothing has come for a while.
 //
-// The volume is the speaker's, one for the screen's sounds and the media player alike: the left strip, the menu, the
-// page and Home Assistant all set the same. A change on the screen is handed to the media player (Home Assistant shows
-// it), and one from Home Assistant comes back as the screen's setting.
+// The volume is the speaker's, one for the Skyscope's sounds and the media player alike: the left strip, the menu, the
+// page and Home Assistant all set the same. A change on the Skyscope is handed to the media player (Home Assistant shows
+// it), and one from Home Assistant comes back as the Skyscope's setting.
 //
 // A click is heard at each tap LVGL takes on a key, a switch or a card (not on the map: a finger that pans is no
 // tap), told to it by the touchscreen's input device.
@@ -29,7 +29,7 @@ void Skyscope::start_sound_() {
   if (!speaker_) return;
   speaker_fitted = true;
 #ifdef USE_MEDIA_PLAYER
-  // Home Assistant turned the media player up or down: the screen's volume with it.
+  // Home Assistant turned the media player up or down: the Skyscope's volume with it.
   if (media_player_) media_player_->add_on_state_callback([this](media_player::MediaPlayerState) {
     const int percent = sound::percent_of(media_player_->volume);
     if (percent != settings_.volume && drag_volume_ < 0) {
@@ -49,7 +49,7 @@ void Skyscope::set_volume(int percent) {
 }
 
 // The volume set, or the one a finger is dragging to, given to the speaker (the codec) once it changes; a setting
-// changed on the screen or the page given to the media player too.
+// changed on the Skyscope or the page given to the media player too.
 void Skyscope::apply_volume_() {
 #ifdef USE_SKYSCOPE_SPEAKER
   const int want = drag_volume_ >= 0 ? drag_volume_ : settings_.volume;

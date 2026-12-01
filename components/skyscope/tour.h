@@ -1,8 +1,8 @@
 #pragma once
-// The tour: at a new screen's first map, what a finger does here, one thing at a time (tour.cpp draws it). Each step
-// asks for one touch and waits for it to be made: it knows the touch by what it leaves on the glass (a plane's card,
+// The tour: at a new Skyscope's first map, what a finger does here, one thing at a time (tour.cpp draws it). Each step
+// asks for one touch and waits for it to be made: it knows the touch by what it leaves on the glass (an aircraft card,
 // the brightness level, the weather page), says what was just seen, and goes on once that is put away again. Nothing
-// is held up meanwhile: the map, the planes and every touch work as they always do, and the card's keys go on to the
+// is held up meanwhile: the map, the aircraft and every touch work as they always do, and the card's keys go on to the
 // next step or end the tour. Plain C++, so the tests walk it on a PC.
 #include <cstdint>
 
@@ -17,10 +17,10 @@ inline const char *const NAMES[STEPS] = {"welcome", "plane",   "address", "brigh
 
 // What the glass shows now, as far as the tour looks.
 struct Seen {
-  bool planes = false;      // there is a plane to tap
+  bool planes = false;      // there is an aircraft to tap
   bool can_swipe = true;    // there is another map to swipe to (off a network without a map card there is not)
-  bool card = false;        // a plane's card
-  bool address = false;     // the screen's address in the status line
+  bool card = false;        // an aircraft card
+  bool address = false;     // the Skyscope's address in the status line
   bool level = false;       // the brightness level
   bool zooming = false;     // a view two fingers chose, with its Save and Cancel
   bool swiping = false;     // the name of a map swiped to
@@ -38,14 +38,14 @@ inline Words words(Step step, const Seen &seen) {
     case WELCOME:
       return {"Welcome to Skyscope", "A short tour of what a finger does here. Try each touch as it comes.", ""};
     case PLANE:
-      return {"A plane's card",
-              seen.planes ? "Tap a plane." : "No plane is on the glass yet. When one is, a tap on it opens its card.",
+      return {"Aircraft card",
+              seen.planes ? "Tap an aircraft." : "No aircraft is on the glass yet. When one is, a tap on it opens its card.",
               "Its type, height, speed and route. Tap the card to put it away."};
     case ADDRESS:
-      return {"The screen's address", "Tap the map, away from the planes.",
+      return {"The Skyscope's address", "Tap the map, away from the aircraft.",
               "At the top: the address of its web page, where every setting is too."};
     case BRIGHTNESS:
-      // On a screen with a speaker, the left edge is the volume's (sound.cpp).
+      // On a Skyscope with a speaker, the left edge is the volume's (sound.cpp).
       return {"Brightness", "Drag a finger up or down along the right edge.",
               speaker_fitted ? "Up is brighter. The left edge sets the volume the same way." : "Up is brighter."};
     case ZOOM:
@@ -56,7 +56,7 @@ inline Words words(Step step, const Seen &seen) {
     case WEATHER:
       return {"The weather", "Swipe up from the bottom edge.", ""};
     case TALLY:
-      return {"The day's planes", "Swipe down from the top edge.", ""};
+      return {"The day's aircraft", "Swipe down from the top edge.", ""};
     case MENU:
       return {"The menu", "Hold a finger still on the map for every setting.", ""};
     default:
@@ -64,7 +64,7 @@ inline Words words(Step step, const Seen &seen) {
   }
 }
 
-// Whether a step can be taken at all: there is no map to swipe to on a screen that has only its radar.
+// Whether a step can be taken at all: there is no map to swipe to on a Skyscope that has only its radar.
 inline bool offered(Step step, const Seen &seen) { return step != MAPS || seen.can_swipe; }
 
 // Whether the touch a step asks for has been made: what it leaves is on the glass.
@@ -94,7 +94,7 @@ inline Step after(Step step, const Seen &seen) {
   return next;
 }
 
-// The steps that ask for a touch, counted for the card's row of dots: how many there are for this screen, and which of
+// The steps that ask for a touch, counted for the card's row of dots: how many there are for this Skyscope, and which of
 // them `step` is (from 0; the welcome is before the first and the goodbye after the last).
 inline int touches(const Seen &seen) {
   int n = 0;

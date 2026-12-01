@@ -6,7 +6,9 @@
 
 #include <esp_heap_caps.h>
 
+#include <algorithm>
 #include <cstring>
+#include <new>
 
 namespace esphome::skyscope {
 
@@ -23,6 +25,11 @@ constexpr uint32_t PORT_CYCLE_MS = 5000;   // nothing found on the port for this
 constexpr int PORT_CYCLES = 3;             // that many times at most, until something is found
 constexpr uint32_t STOP_MS = 3000;         // stop() waits this long at most (the loop's watchdog allows 5 s)
 constexpr int CORE = 0;                    // the worker's
+// The radio's page's analysis, while it wants it: a few FFTs from each block, a spectrum line four times a second, and
+// the levels of every fourth block (a quarter of the samples tell them as well as all).
+constexpr int FFTS_A_BLOCK = 4;
+constexpr uint32_t LINE_MS = 250;
+constexpr uint32_t LEVELS_EVERY = 4;
 constexpr UBaseType_t USB_PRIORITY = 6, RADIO_PRIORITY = 5, DEMOD_PRIORITY = 4;  // the worker runs at 3
 }  // namespace
 
@@ -176,6 +183,8 @@ void Radio::run_stick(uint8_t address) {
     return;
   }
   set_state("Opening the radio");
+  const int asked = want_gain_.exchange(NO_GAIN);
+  if (asked != NO_GAIN) config_.gain_tenths = asked;
   if (!stick.open(client_, address) || !stick.tune(FREQUENCY, sky::modes::RATE, config_.gain_tenths, config_.ppm)) {
     set_state(stick.error());
     stick.close();
@@ -214,6 +223,17 @@ void Radio::run_stick(uint8_t address) {
     uint64_t seen = bytes_;
     while (!gone_ && !stopping_) {
       usb_host_client_handle_events(client_, pdMS_TO_TICKS(100));
+      // A new gain, from the setting: the tuner turned as it streams.
+      const int gain = want_gain_.exchange(NO_GAIN);
+      if (gain != NO_GAIN) {
+        config_.gain_tenths = gain;
+        if (stick.set_gain(gain)) {
+          std::lock_guard<std::mutex> guard(lock_);
+          gain_ = stick.gain_tenths();
+        } else {
+          ESP_LOGW(TAG, "%s", stick.error().c_str());
+        }
+      }
       const uint64_t now_bytes = bytes_;
       if (now_bytes != seen) {
         seen = now_bytes;
@@ -270,28 +290,95 @@ void Radio::demod_main(void *arg) {
     vTaskDelete(nullptr);
     return;
   }
+  // The page's analysis, in PSRAM (5 KB): made the first time it is wanted.
+  struct Analysis {
+    sky::spectrum::Analyzer analyzer;
+    sky::spectrum::Levels levels;
+    float line[sky::spectrum::BINS];
+  };
+  Analysis *analysis = nullptr;
+  uint32_t line_at = millis(), blocks = 0;
   uint32_t expired_at = millis();
+  // The messages' strength this second: the strongest and their sum, for the radio's page.
+  uint32_t peak = 0, count = 0;
+  uint64_t sum = 0;
   for (;;) {
     const size_t n = xStreamBufferReceive(self->stream_, block, BLOCK_BYTES, pdMS_TO_TICKS(200)) & ~(size_t) 1;
     const uint32_t now = millis();
     if (n) {
       powers.convert(block, n / 2, power);
       demod.feed(power, n / 2, [&](const sky::modes::Message &m) {
-        std::lock_guard<std::mutex> guard(self->lock_);
-        return self->tracker_.add(m, now);
+        bool taken;
+        {
+          std::lock_guard<std::mutex> guard(self->lock_);
+          taken = self->tracker_.add(m, now);
+        }
+        if (taken) {
+          peak = std::max<uint32_t>(peak, m.signal);
+          sum += m.signal;
+          ++count;
+        }
+        return taken;
       });
+      if (self->analyzing_) {
+        if (!analysis) {
+          void *room = heap_caps_malloc(sizeof(Analysis), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+          if (room) analysis = new (room) Analysis();
+        }
+        if (analysis) {
+          analysis->analyzer.add(block, n / 2, FFTS_A_BLOCK);
+          if (++blocks % LEVELS_EVERY == 0) analysis->levels.add(block, n / 2);
+          if (now - line_at >= LINE_MS && analysis->analyzer.count()) {
+            line_at = now;
+            analysis->analyzer.take(analysis->line);
+            std::lock_guard<std::mutex> guard(self->lock_);
+            std::memcpy(self->spectrum_line_, analysis->line, sizeof(analysis->line));
+            if (++self->spectrum_seq_ == 0) self->spectrum_seq_ = 1;
+          }
+        }
+      }
     }
     std::lock_guard<std::mutex> guard(self->lock_);
     self->demod_counts_ = demod.counts();
     self->noise_ = demod.noise();
     if (now - expired_at >= 1000) {
       expired_at = now;
+      self->signal_peak_ = peak;
+      self->signal_mean_ = count ? (uint32_t) (sum / count) : 0;
+      peak = count = 0;
+      sum = 0;
+      if (analysis) {
+        self->levels_ = analysis->levels;
+        analysis->levels.clear();
+        if (!self->analyzing_) analysis->analyzer.clear();
+      }
       self->tracker_.expire(now);
       // A test's messages long stopped: let go, so the clock turning over in 49 days cannot bring them back.
       const uint32_t heard = self->heard_at_;
       if (heard && now - heard >= STALL_MS) self->heard_at_ = 0;
     }
   }
+}
+
+bool Radio::spectrum(uint32_t &seq, float *line) {
+  std::lock_guard<std::mutex> guard(lock_);
+  if (spectrum_seq_ == 0 || spectrum_seq_ == seq) return false;
+  seq = spectrum_seq_;
+  std::memcpy(line, spectrum_line_, sizeof(spectrum_line_));
+  return true;
+}
+
+sky::spectrum::Levels Radio::levels() {
+  std::lock_guard<std::mutex> guard(lock_);
+  return levels_;
+}
+
+std::vector<uint32_t> Radio::heard() {
+  std::lock_guard<std::mutex> guard(lock_);
+  std::vector<uint32_t> out;
+  for (const auto &kv : tracker_.planes())
+    if (kv.second.trusted) out.push_back(kv.first);
+  return out;
 }
 
 std::vector<sky::feed::Flight> Radio::flights(uint32_t now) {
@@ -326,6 +413,10 @@ Radio::Stats Radio::stats() {
   s.dropped_bytes = dropped_;
   s.transfer_errors = transfer_errors_;
   s.noise = noise_;
+  s.samples = demod_counts_.samples;
+  s.preambles = demod_counts_.preambles;
+  s.signal_peak = signal_peak_;
+  s.signal_mean = signal_mean_;
   const uint32_t now = millis();
   s.planes = (uint32_t) tracker_.size();
   s.placed = (uint32_t) tracker_.flights(now).size();

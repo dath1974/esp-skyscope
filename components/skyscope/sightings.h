@@ -1,9 +1,9 @@
 #pragma once
-// What the screen has seen in its range: each plane's visit (from when it came within the range to when it was last
-// heard there), the day's tally (how many planes, by the hour, the most common types and operators, the nearest,
-// highest and fastest), a log of the latest visits, and the alerts a visit raises: a watched plane coming into range, a
-// plane squawking an emergency, or (where asked for) one passing close by. Only reports around the place count: while
-// a plane is followed the planes come from around it, and they are no sighting of the screen's own.
+// What the Skyscope has seen in its range: each aircraft's visit (from when it came within the range to when it was last
+// heard there), the day's tally (how many aircraft, by the hour, the most common types and operators, the nearest,
+// highest and fastest), a log of the latest visits, and the alerts a visit raises: a watched aircraft coming into range, a
+// aircraft squawking an emergency, or (where asked for) one passing close by. Only reports around the place count: while
+// an aircraft is followed the aircraft come from around it, and they are no sighting of the Skyscope's own.
 //
 // Nothing here fetches, keeps the time or writes a file (the worker hands in each report with the time and the local
 // date, and writes the log to the map card), so the tests run on a PC. Everything that grows with the sky is in PSRAM.
@@ -25,13 +25,13 @@
 
 namespace sky::sightings {
 
-// A visit ends once the plane has not been heard in range for this long; heard again later, it is a new visit (and
-// counted again in the log, but not in the day's planes).
+// A visit ends once the aircraft has not been heard in range for this long; heard again later, it is a new visit (and
+// counted again in the log, but not in the day's aircraft).
 constexpr int64_t VISIT_GAP_S = 10 * 60;
-// The visits the log keeps, the newest last, and the planes the day's tally tells apart (past that they are still
+// The visits the log keeps, the newest last, and the aircraft the day's tally tells apart (past that they are still
 // counted, but one heard again may be counted twice); the most common types and operators kept with a day.
 constexpr size_t MOST_LOG = 400, MOST_DAY_PLANES = 6000, MOST_TOP = 12;
-// The days whose number of planes is kept, today's among them.
+// The days whose number of aircraft is kept, today's among them.
 constexpr size_t MOST_DAYS = 14;
 
 template<size_t N> inline void copy(char (&to)[N], const std::string &from) {
@@ -55,7 +55,7 @@ struct Count {
   char name[41] = "";
   uint32_t n = 0;
 };
-// The day's nearest (meters), highest (feet) and fastest (knots), with the plane's name and when.
+// The day's nearest (meters), highest (feet) and fastest (knots), with the aircraft's name and when.
 struct Record {
   bool set = false;
   float value = 0;
@@ -63,11 +63,11 @@ struct Record {
   int64_t at = 0;
 };
 struct Day {
-  uint32_t date = 0;  // yyyymmdd, the screen's local date; 0 before the first report
+  uint32_t date = 0;  // yyyymmdd, the Skyscope's local date; 0 before the first report
   uint32_t planes = 0;  // told apart by their address
   uint32_t visits = 0, watched = 0, emergencies = 0;
   uint32_t busiest = 0;  // the most in range at once
-  uint16_t hours[24] = {};  // planes first seen in each hour of the day
+  uint16_t hours[24] = {};  // aircraft first seen in each hour of the day
   Record closest, highest, fastest;
 };
 struct DayCount {
@@ -80,12 +80,12 @@ struct Alert {
   Kind kind = WATCHED;
   std::string hex, name;  // name: overlay::name_of, its callsign or registration
   std::string text;       // in words, for the glass and Home Assistant: "N12345 watched, 8.4 NM NE"
-  int color = 0;          // a watched plane's (overlay::watch_color), 0 for none
+  int color = 0;          // a watched aircraft's (overlay::watch_color), 0 for none
   std::string squawk;     // an emergency's code, for its sound (sound.h emergency_cue); "" where it gave none
   double meters = 0, bearing = 0;
 };
 
-// The plane is one to count: anything but a vehicle or an obstacle on the ground (category C).
+// The aircraft is one to count: anything but a vehicle or an obstacle on the ground (category C).
 inline bool counts(const feed::Flight &f) { return !(f.category.size() == 2 && f.category[0] == 'C'); }
 
 // The words of an alert: who, why, how far and which way.
@@ -106,14 +106,14 @@ class Book {
     days_.reserve(MOST_DAYS);
   }
 
-  // A report around the place at `unix_s` (Unix seconds), on local date `date` (yyyymmdd) and hour: the planes within
+  // A report around the place at `unix_s` (Unix seconds), on local date `date` (yyyymmdd) and hour: the aircraft within
   // the range counted, visits begun and carried on, alerts for the ones that call for one, and visits over (heard last
   // more than VISIT_GAP_S ago) moved to the log and handed back in `ended`, for the card's log.
   void see(const std::vector<feed::Flight> &flights, const Settings &s, int64_t unix_s, uint32_t date, int hour,
            std::vector<Alert> &alerts, std::vector<Visit> &ended) {
     alerting_ = 0;
     if (!s.located || !date) return;
-    // A new day: the visits under way end with the old one, so each plane is counted in the new day too.
+    // A new day: the visits under way end with the old one, so each aircraft is counted in the new day too.
     if (date != day_.date) {
       close_all(ended);
       new_day_(date);
@@ -188,7 +188,7 @@ class Book {
     }
   }
   // Every visit still open, ended: before the log is written away for good (a restart), and for a new place, whose
-  // planes are not the old one's.
+  // aircraft are not the old one's.
   void close_all(std::vector<Visit> &ended) {
     for (const Visit &v : open_) {
       ended.push_back(v);
@@ -199,7 +199,7 @@ class Book {
 
   const Day &today() const { return day_; }
   uint32_t in_range() const { return now_in_range_; }
-  // The planes of the last report in range that are watched or squawking an emergency: what keeps the screen on
+  // The aircraft of the last report in range that are watched or squawking an emergency: what keeps the screen on
   // (Settings alert_awake).
   uint32_t alerting() const { return alerting_; }
   // The log, oldest first: the visits over, then the ones still open.
@@ -214,7 +214,7 @@ class Book {
   // The day's most common, most first, at most MOST_TOP.
   std::vector<Count> top_types() const { return top_(types_); }
   std::vector<Count> top_operators() const { return top_(operators_); }
-  // The planes of each day kept, oldest first, today's last.
+  // The aircraft of each day kept, oldest first, today's last.
   const std::vector<DayCount, InPsram<DayCount>> &days() const { return days_; }
 
   // The day's tally as bytes, to keep over a restart (the loop stores them), and back. The log is not kept: the card
@@ -304,7 +304,7 @@ class Book {
       if (hex == v.hex) return &v;
     return nullptr;
   }
-  // Whether the plane was counted today already; counted now if not.
+  // Whether the aircraft was counted today already; counted now if not.
   bool seen_today_(const std::string &hex) {
     // A made-up address (feed.h made_up_address, "~2ba403") apart from the transponders' 24 bits, by a bit above them.
     const bool made_up = !hex.empty() && hex[0] == '~';
@@ -406,7 +406,7 @@ class Book {
   std::vector<DayCount, InPsram<DayCount>> days_;
 };
 
-// What the screen has seen today, as /api/stats answers it (the web page's "Today in range"). The names are copied
+// What the Skyscope has seen today, as /api/stats answers it (the web page's "Today in range"). The names are copied
 // into `out`, not pointed at: ArduinoJson takes a char array for a literal that lasts, and the lists here are gone
 // before the reply is written (the page once showed whatever had taken their place).
 inline void stats_json(const Book &b, JsonObject out) {
@@ -458,7 +458,7 @@ inline void stats_json(const Book &b, JsonObject out) {
   out["log"] = b.log().size();
 }
 
-// The log as CSV, a line a visit: what the page downloads and the card keeps (a file a day). Times are the screen's
+// The log as CSV, a line a visit: what the page downloads and the card keeps (a file a day). Times are the Skyscope's
 // local ones, from `local` (Unix seconds to "2026-11-10 14:05:09").
 template<typename Local> inline std::string csv_line(const Visit &v, bool metric, Local local) {
   char line[256];

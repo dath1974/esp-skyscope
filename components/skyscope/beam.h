@@ -1,5 +1,5 @@
 #pragma once
-// The radar's beam and its afterglow, painted straight into the map's canvas (RGB565) by the screen's own code. LVGL
+// The radar's beam and its afterglow, painted straight into the map's canvas (RGB565) by the Skyscope's own code. LVGL
 // drew them as see-through shapes, a mask over every pixel the beam swept: some 1.7 microseconds a pixel on the
 // ESP32-S3, 80 ms and more a frame. Here a pixel the trail covers is one blend of the scope's own pixel (kept clean in
 // `background`) with the glow, and a pixel it left is that clean pixel again; LVGL then only copies the canvas.

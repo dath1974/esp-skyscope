@@ -105,7 +105,7 @@ Client *client_for(const std::string &url, const std::string &agent) {
   auto found = clients.find(server);
   if (found != clients.end()) return &found->second;
   // Room for the feed's server, a map's and one more; past that the one used longest ago goes. (The first by name
-  // went once, which was the feed's: every plane tapped for its route cost the feed a new connection.)
+  // went once, which was the feed's: every aircraft tapped for its route cost the feed a new connection.)
   if (clients.size() >= MOST_CLIENTS) {
     const uint32_t now = (uint32_t) (esp_timer_get_time() / 1000);
     auto oldest = clients.begin();

@@ -1,12 +1,12 @@
 #pragma once
-// What each kind of aircraft is drawn as, and which kind a plane is. A kind is an outline seen from above in its own
+// What each kind of aircraft is drawn as, and which kind an aircraft is. A kind is an outline seen from above in its own
 // frame (x to the right wing, y forward, the nose at y = 0.5 and the tail at -0.5, the span within -0.5 ... 0.5), made
 // of convex parts, each with its ink: a helicopter's rotor is a faint disc under a solid body. sprites.h rasterizes an
-// outline at each size and heading once; the screen only stamps it.
+// outline at each size and heading once; the Skyscope only stamps it.
 //
-// A plane's kind comes from its type (the ICAO designator, `t`) where the table below knows it, else from the class its
+// An aircraft's kind comes from its type (the ICAO designator, `t`) where the table below knows it, else from the class its
 // transponder sends (`category`, A1 ... C3), else from words in its description, else it is drawn as an airliner, as
-// every plane was before there were kinds.
+// every aircraft was before there were kinds.
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -16,7 +16,7 @@
 
 namespace sky::shapes {
 enum Kind : uint8_t {
-  AIRLINER,   // a narrow-body jet: the plane every plane was
+  AIRLINER,   // a narrow-body jet: the airplane every aircraft was
   HEAVY,      // a wide-body twin (and the three-engined ones)
   QUAD,       // four engines (747, A380, A340, C-17, KC-135)
   JET,        // a business or regional jet: engines at the tail, a T-tail
@@ -34,7 +34,7 @@ enum Kind : uint8_t {
 inline constexpr const char *NAMES[KINDS] = {"airliner", "heavy", "quad",   "jet",     "turboprop",
                                              "light",    "helicopter", "fast", "glider", "balloon",
                                              "airship",  "drone", "vehicle"};
-// How large each kind is drawn, as a share of the plane size: a heavy stands out from a Cessna.
+// How large each kind is drawn, as a share of the aircraft size: a heavy stands out from a Cessna.
 inline constexpr float SCALE[KINDS] = {1.0f,  1.2f,  1.25f, 0.85f, 0.9f,  0.8f, 0.85f,
                                        0.85f, 0.95f, 0.75f, 0.95f, 0.7f,  0.55f};
 // Whether a kind turns to its heading.
@@ -216,7 +216,7 @@ inline Outline outline(Kind k) {
   return o;
 }
 
-// ---- Which kind a plane is
+// ---- Which kind an aircraft is
 
 // Types by their ICAO designator: the common ones of each kind, enough to cover most of what is in the air. A type not
 // here is known by its transponder's class instead.
@@ -369,7 +369,7 @@ inline Kind kind_of_words(const std::string &desc) {
   return KINDS;
 }
 
-// A plane's kind: its type where the table knows it (the most exact), else its words (a drone says so), else its
+// An aircraft's kind: its type where the table knows it (the most exact), else its words (a drone says so), else its
 // transponder's class (a heavy says it is heavy, a light aircraft light), else an airliner. A lighter-than-air class
 // that names an airship is one.
 inline Kind kind_of(const std::string &category, const std::string &type, const std::string &desc) {

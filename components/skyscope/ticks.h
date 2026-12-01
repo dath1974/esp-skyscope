@@ -1,9 +1,9 @@
 #pragma once
-// Times to wait for on the screen's millisecond clock, which is 32 bits and starts again every 49.7 days. "Is it past
+// Times to wait for on the Skyscope's millisecond clock, which is 32 bits and starts again every 49.7 days. "Is it past
 // `at`?" is asked as (int32_t) (now - at) >= 0, which is right while `at` is within 24.8 days of now: a time longer
 // gone than that reads as yet to come, for the next 24.8 days. A screen on a wall is up that long, and a time it set
 // once and has not needed since (the last touch, a layer switched off, a month asleep) is that old: taps were taken
-// for too soon after a pinch, and a tapped plane's route was never asked for.
+// for too soon after a pinch, and a tapped aircraft's route was never asked for.
 //
 // So a time that may wait unasked is looked at on every pass and kept just behind the clock (keep_past), or let go
 // once it has come (expire, for one where 0 says there is none).

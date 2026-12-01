@@ -6,8 +6,8 @@
 // waits for that pulse, so the writing starts behind the panel's own scan and keeps ahead of it.
 //
 // A pulse that never comes (TE not wired, or a panel that does not send it) stops the waiting after MISSES frames in a
-// row, so a screen without the signal draws as fast as before. REPORT_MS after the start the log says how it went, late
-// enough for a log that connects after the screen started to see it.
+// row, so a Skyscope without the signal draws as fast as before. REPORT_MS after the start the log says how it went, late
+// enough for a log that connects after the Skyscope started to see it.
 #include "lvgl.h"
 
 #include <cstdint>
@@ -24,7 +24,7 @@
 namespace sky::panel_sync {
 // How long the first strip of a frame waits at most: a little more than one frame of a 60 Hz panel.
 constexpr int64_t WAIT_US = 20000;
-// Frames in a row without a pulse before the screen stops waiting for one.
+// Frames in a row without a pulse before the Skyscope stops waiting for one.
 constexpr int MISSES = 10;
 constexpr uint32_t REPORT_MS = 30000;
 
@@ -63,7 +63,7 @@ inline void flush_start(lv_event_t *) {
   }
   if (++missed < MISSES) return;
   on = false;
-  ESP_LOGW("panel_sync", "No tearing signal in %d frames: the screen draws without waiting for it", MISSES);
+  ESP_LOGW("panel_sync", "No tearing signal in %d frames: the Skyscope draws without waiting for it", MISSES);
 }
 
 // Called at boot with the GPIO the panel's TE line is on.
@@ -88,7 +88,7 @@ inline void start(int pin) {
       ESP_LOGI("panel_sync", "%u frames waited for the panel's tearing signal, none of the last ones in vain",
                (unsigned) synced);
     else
-      ESP_LOGW("panel_sync", "The tearing signal stopped coming after %u frames: the screen draws without it",
+      ESP_LOGW("panel_sync", "The tearing signal stopped coming after %u frames: the Skyscope draws without it",
                (unsigned) synced);
   }, REPORT_MS, nullptr);
   lv_timer_set_repeat_count(report, 1);

@@ -82,7 +82,7 @@ class ReleaseSite(unittest.TestCase):
             self.assertEqual([b["chipFamily"] for b in manifest["builds"]], [chip])
             ota = ota_build(manifest, chip)
             self.assertIsNotNone(ota)
-            # The path beside the manifest, a file that is there and its own board's, with the MD5 the screen checks it
+            # The path beside the manifest, a file that is there and its own board's, with the MD5 the Skyscope checks it
             # by.
             source = f"{RELEASES}/{board}/manifest.json"
             url = firmware_url(source, ota["path"])
@@ -93,7 +93,7 @@ class ReleaseSite(unittest.TestCase):
             self.assertEqual(ota["md5"], hashlib.md5(image).hexdigest())
             self.assertEqual(ota["summary"], "What changed")
             self.assertEqual(ota["release_url"], "https://example.com/r")
-        # Nothing at the top: a screen asks only in its board's folder.
+        # Nothing at the top: a Skyscope asks only in its board's folder.
         self.assertEqual(sorted(p.name for p in self.out.iterdir()), BOARDS)
 
     def test_another_chip_finds_nothing(self):
@@ -168,7 +168,7 @@ class TheReleaseMatchesTheConfig(unittest.TestCase):
             self.assertIsNotNone(sha, board.name)
             self.assertEqual(hashlib.sha256(image).hexdigest(), sha.group(1), board.name)
             # The version ESP-IDF writes into the image (esp_app_desc_t, after the image and segment headers), which
-            # the screen compares with the chip's.
+            # the Skyscope compares with the chip's.
             desc = 24 + 8
             self.assertEqual(int.from_bytes(image[desc:desc + 4], "little"), 0xABCD5432, board.name)
             self.assertEqual(image[desc + 16:desc + 48].split(b"\0")[0].decode(), path.group(2), board.name)

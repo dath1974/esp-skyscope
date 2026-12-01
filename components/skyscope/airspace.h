@@ -1,7 +1,7 @@
 #pragma once
 // Airspace and runways from the FAA's ADDS (its Aeronautical Data Delivery Service, the same public ArcGIS servers as
-// its charts): the outlines of the Class B, C and D airspace around the screen, and each runway as a line, those of
-// the airports with a tower lengthened into dashed centerlines, as a controller's scope draws them. The screen asks
+// its charts): the outlines of the Class B, C and D airspace around the Skyscope, and each runway as a line, those of
+// the airports with a tower lengthened into dashed centerlines, as a controller's scope draws them. The Skyscope asks
 // once for each place and range and reads the reply here, with no network, so the tests run on a PC, and draws it
 // here too, straight into the frame's pixels; worker.cpp fetches and scope.cpp chooses its colors. United States
 // only, like the FAA's charts.
@@ -45,7 +45,7 @@ struct Map {
   std::vector<geo::Pixel> world;
   std::vector<Area> areas;
   std::vector<Runway> runways;
-  bool cut = false;  // the server or the screen stopped before the end: some are missing
+  bool cut = false;  // the server or the Skyscope stopped before the end: some are missing
 };
 
 // Runways are asked for up to this range (beyond it a long runway is a few pixels), and only those this long: the
@@ -64,7 +64,7 @@ constexpr size_t MOST_REPLY_BYTES = 512 * 1024;
 // ---- What to ask for
 
 struct Box { double south, west, north, east; };
-// The frame's corners as places, with `margin` of its size more on each side, so a plane at the edge still has the
+// The frame's corners as places, with `margin` of its size more on each side, so an aircraft at the edge still has the
 // airspace it is in.
 inline Box box_of(const geo::View &v, double margin = 0.1) {
   const double mx = v.width * margin, my = v.height * margin;
@@ -90,7 +90,7 @@ inline std::string query(const char *layer, const char *where, const char *field
 #undef SKYSCOPE_ADDS
 
 // The two requests for a frame: its airspace, and its runways ("" beyond RUNWAY_RANGE_NM). Each frame asks the same
-// way, so the address is also what the screen keeps a reply by.
+// way, so the address is also what the Skyscope keeps a reply by.
 struct Ask {
   std::string airspace, runways;
 };
@@ -110,7 +110,7 @@ inline Ask ask(const geo::View &v, int range_nm) {
 // ---- Reading a reply
 
 // The error for a reply that says the FAA's server is too busy to answer (ArcGIS's code 429, sent with HTTP 200). Its
-// limit is of requests a minute from everyone who uses it, not from this screen, so it passes in a minute or two.
+// limit is of requests a minute from everyone who uses it, not from this Skyscope, so it passes in a minute or two.
 inline constexpr const char *BUSY = "FAA busy";
 
 namespace detail {
@@ -326,7 +326,7 @@ inline bool lengthened(const Runway &r) { return r.towered && r.length_ft >= CEN
 
 // ---- Keeping it
 
-// The screen keeps the last map it was shown a while in flash (worker.cpp), with the requests it answered and when, so
+// The Skyscope keeps the last map it was shown a while in flash (worker.cpp), with the requests it answered and when, so
 // after a restart at the same place and range it is drawn without asking the FAA at all. One kept longer than
 // KEPT_DAYS is asked again (the FAA's charts change every 56 days); one larger than MOST_KEPT_BYTES is not kept.
 constexpr uint32_t KEPT_DAYS = 28;

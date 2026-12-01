@@ -1,10 +1,10 @@
 #pragma once
-// A photo of the plane picked, from Planespotters.net's photo API: its latest photo by the plane's transponder
+// A photo of the aircraft picked, from Planespotters.net's photo API: its latest photo by the aircraft's transponder
 // address. Its terms (https://www.planespotters.net/photo/api), which shape how the card shows it:
 //
 // - The photographer is credited in words next to the photo, and the photo leads back to its page there in one
-//   obvious step: on a screen with nothing to click, a QR code of the link the API gave, shown with the photo.
-// - The image is fetched straight from the address the API gave, unchanged, by the screen that shows it, and held in
+//   obvious step: on a Skyscope with nothing to click, a QR code of the link the API gave, shown with the photo.
+// - The image is fetched straight from the address the API gave, unchanged, by the Skyscope that shows it, and held in
 //   memory only while it is shown: never written to the map card, never kept after the card closes.
 // - The API's answer may be kept for up to a day; a client that is no browser sends a User-Agent that names it with a
 //   way to reach its makers (__init__.py).
@@ -18,7 +18,7 @@
 
 namespace sky::photos {
 
-// The API's answer for a plane is kept this long (its terms allow a day), so a plane picked again asks nothing more
+// The API's answer for an aircraft is kept this long (its terms allow a day), so an aircraft picked again asks nothing more
 // than its image.
 constexpr uint32_t ANSWER_KEPT_MS = 12 * 3600 * 1000;
 // The most bytes of a thumbnail taken: the regular one is 200 pixels wide, some 10 KB.
@@ -40,7 +40,7 @@ struct Photo {
 };
 
 // The API's answer: {"photos": [{"thumbnail": {"src", "size": {"width", "height"}}, "link", "photographer"}]}, an
-// empty list for a plane with none, or {"error": "..."}. The regular thumbnail (200 pixels wide) is taken: it goes
+// empty list for an aircraft with none, or {"error": "..."}. The regular thumbnail (200 pixels wide) is taken: it goes
 // beside its QR code on the smallest card. A photo without its link or its photographer is none: it could not be shown
 // as the terms ask.
 inline bool read(const char *text, size_t length, JsonDocument &doc, Photo &out, std::string &error) {

@@ -1,7 +1,7 @@
 #pragma once
-// What the messages modes.h finds say, and the planes they add up to: each plane's identity, altitude, speed, track and
-// squawk, and its place from the compact position reports (CPR) its transponder sends. The Tracker keeps every plane
-// heard in the last minute and hands the ones with a place to the rest of the screen as feed::Flight, as an exchange's
+// What the messages modes.h finds say, and the aircraft they add up to: each aircraft's identity, altitude, speed, track and
+// squawk, and its place from the compact position reports (CPR) its transponder sends. The Tracker keeps every aircraft
+// heard in the last minute and hands the ones with a place to the rest of the Skyscope as feed::Flight, as an exchange's
 // report would. Nothing here touches the radio or keeps the time itself, so the tests run on a PC.
 //
 // Field layouts and the CPR arithmetic are those of ICAO Doc 9871 (the extended squitter) and Annex 10, vol. IV, as
@@ -21,11 +21,11 @@
 
 namespace sky::adsb {
 
-constexpr uint32_t FORGET_MS = 60000;        // a plane not heard for this long is forgotten
+constexpr uint32_t FORGET_MS = 60000;        // an aircraft not heard for this long is forgotten
 constexpr uint32_t POSITION_MS = 60000;      // a place older than this is not shown
 constexpr uint32_t PAIR_MS = 10000;          // an even and an odd report this close together make a place
 constexpr double MOST_RANGE_NM = 400;        // farther from the receiver than any radio hears: a bad decode
-constexpr double FASTEST_KT = 1500;          // a plane that seems to move faster than this has been decoded wrong
+constexpr double FASTEST_KT = 1500;          // an aircraft that seems to move faster than this has been decoded wrong
 
 // `count` bits from message bit `first` (numbered from 1, as the standards do).
 inline uint32_t bits(const uint8_t *m, int first, int count) {
@@ -149,7 +149,7 @@ inline double nm_between(double lat1, double lon1, double lat2, double lon2) {
   return geo::meters_between(lat1, lon1, lat2, lon2) / geo::NM;
 }
 
-// ---------------------------------------------------------------- the planes
+// ---------------------------------------------------------------- the aircraft
 
 struct Aircraft {
   uint32_t address = 0;
@@ -176,24 +176,24 @@ struct Aircraft {
 struct TrackCounts {
   uint32_t positions = 0;       // places worked out
   uint32_t bad_positions = 0;   // places thrown away: too far, or too fast
-  uint32_t unknown = 0;         // overlaid messages from no plane heard lately
+  uint32_t unknown = 0;         // overlaid messages from no aircraft heard lately
 };
 
 class Tracker {
  public:
-  // Where the receiver is (the screen's place): the surface reports' zones are found from it, and a place farther from
+  // Where the receiver is (the Skyscope's place): the surface reports' zones are found from it, and a place farther from
   // it than any radio hears is thrown away. None (`known` false) until it is set.
   void set_reference(double lat, double lon) {
     ref_lat_ = lat;
     ref_lon_ = lon;
     has_ref_ = true;
   }
-  // Whether `address` is a plane heard by its own address lately: an overlaid message counts only for one.
+  // Whether `address` is an aircraft heard by its own address lately: an overlaid message counts only for one.
   bool known(uint32_t address, uint32_t now) const {
     const auto it = planes_.find(address);
     return it != planes_.end() && it->second.trusted && now - it->second.trusted < FORGET_MS;
   }
-  // A message the demodulator found, heard at `now`. False for an overlaid one from no plane heard lately.
+  // A message the demodulator found, heard at `now`. False for an overlaid one from no aircraft heard lately.
   bool add(const modes::Message &m, uint32_t now) {
     if (m.overlaid && !known(m.address, now)) {
       ++counts_.unknown;
@@ -239,7 +239,7 @@ class Tracker {
     a.emergency = a.emergency || a.squawk == "7500" || a.squawk == "7600" || a.squawk == "7700";
     return true;
   }
-  // Planes not heard for a minute are forgotten.
+  // Aircraft not heard for a minute are forgotten.
   void expire(uint32_t now) {
     for (auto it = planes_.begin(); it != planes_.end();) {
       if (now - it->second.seen >= FORGET_MS) it = planes_.erase(it);
@@ -248,7 +248,7 @@ class Tracker {
 
     locator_.expire(now);
   }
-  // The planes with a place heard in the last minute, as an exchange would report them.
+  // The aircraft with a place heard in the last minute, as an exchange would report them.
   std::vector<feed::Flight> flights(uint32_t now) const {
     std::vector<feed::Flight> out;
     for (const auto &[address, a] : planes_) {
@@ -279,9 +279,9 @@ class Tracker {
   size_t size() const { return planes_.size(); }
   const std::map<uint32_t, Aircraft> &planes() const { return planes_; }
   const TrackCounts &counts() const { return counts_; }
-  // Where the receiver may be, from the planes heard (locate.h).
+  // Where the receiver may be, from the aircraft heard (locate.h).
   locate::Fix fix() const { return locator_.fix(); }
-  // How many planes that place would be worked out from, for why there is none yet.
+  // How many aircraft that place would be worked out from, for why there is none yet.
   size_t locating() const { return locator_.size(); }
 
  private:
@@ -327,7 +327,7 @@ class Tracker {
       if (id) a.squawk = squawk13(id);
     }
   }
-  // Airborne velocity: over the ground (subtypes 1 and 2, the second four times as coarse, for supersonic planes) or
+  // Airborne velocity: over the ground (subtypes 1 and 2, the second four times as coarse, for supersonic aircraft) or
   // through the air with a heading (3 and 4); and the rate of climb.
   void velocity(Aircraft &a, const uint8_t *d) {
     const int st = (int) me(d, 6, 3);
@@ -361,9 +361,9 @@ class Tracker {
       a.climb = (me(d, 37, 1) ? -1 : 1) * (int) (vr - 1) * 64;
     }
   }
-  // A position report: from the plane's own last place where it has a recent one, else from an even and an odd
+  // A position report: from the aircraft's own last place where it has a recent one, else from an even and an odd
   // report heard close together (airborne) or the receiver's place (surface); kept only if it is within reach of the
-  // receiver and the plane need not have flown impossibly fast to get there.
+  // receiver and the aircraft need not have flown impossibly fast to get there.
   void position(Aircraft &a, const uint8_t *d, bool surface, uint32_t now) {
     Cpr c;
     c.surface = surface;
@@ -401,8 +401,8 @@ class Tracker {
         return;
       }
     }
-    // Where the receiver may be (locate.h), from the airborne places alone: they need no reference, so a screen
-    // moved far from its place still finds where it is now, though its planes are thrown away just below.
+    // Where the receiver may be (locate.h), from the airborne places alone: they need no reference, so a Skyscope
+    // moved far from its place still finds where it is now, though its aircraft are thrown away just below.
     if (!surface) locator_.add(a.address, lat, lon, a.has_altitude ? a.altitude : -1, a.signal, now);
     if (has_ref_ && nm_between(lat, lon, ref_lat_, ref_lon_) > MOST_RANGE_NM) {
       ++counts_.bad_positions;

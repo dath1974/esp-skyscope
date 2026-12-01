@@ -1,8 +1,8 @@
 #pragma once
 // Which ADS-B exchange to ask next, and when. Each exchange sets its own limits and changes them with its load, so the
-// screen keeps a record of each: how long it is to be left alone, how many times in a row it failed, and the pace it
+// Skyscope keeps a record of each: how long it is to be left alone, how many times in a row it failed, and the pace it
 // announced. The order is the preferred exchange first, then the others as settings.h FEEDS lists them (a receiver of
-// one's own only where it has an address); every request goes to the first one free, so the screen comes back to the
+// one's own only where it has an address); every request goes to the first one free, so the Skyscope comes back to the
 // preferred one by itself once its time is up.
 //
 // How long an exchange is left alone after it failed, in this order:
@@ -68,7 +68,7 @@ class Providers {
   Feed preferred() const { return preferred_; }
   bool fallback() const { return fallback_; }
   // The exchanges in the order they are tried. A receiver without an address is none, even preferred, and so is a
-  // radio the screen does not have: then the others stand in where falling back is allowed, and none where it is not.
+  // radio the Skyscope does not have: then the others stand in where falling back is allowed, and none where it is not.
   Order order() const {
     Order out;
     auto there = [&](Feed f) { return (f != RECEIVER || receiver_) && (f != RADIO || radio_); };

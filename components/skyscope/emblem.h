@@ -1,6 +1,6 @@
 #pragma once
-// The screen's emblem: a radar scope with a propeller for its beam. Three blades turn about the scope's middle, and
-// the leading one is the beam: its afterglow trails behind it out to the rim, and a plane it has just passed lights up.
+// The Skyscope's emblem: a radar scope with a propeller for its beam. Three blades turn about the scope's middle, and
+// the leading one is the beam: its afterglow trails behind it out to the rim, and an aircraft it has just passed lights up.
 // The splash at the start draws it turning (splash.cpp); tools/emblem.cpp draws it still, for the docs and the page.
 //
 // Everything is worked out here from a handful of sizes given as shares of the scope's radius, so the emblem is the
@@ -46,14 +46,14 @@ constexpr float HUB = 0.1f, HUB_CAP = 0.56f, HUB_LINE = 0.07f;
 // The beam: a line on from the leading blade's tip to the rim, and its afterglow fading over GLOW_DEGREES behind it.
 constexpr float BEAM_STROKE = 0.012f, GLOW_DEGREES = 72, GLOW_MOST = 0.56f, GLOW_FROM = HUB + 0.01f;
 constexpr float GLOW_TO = RIM - RIM_STROKE / 2;
-// The planes the beam finds: each a small plane at a bearing and a distance, flying on a heading, `size` from its
+// The aircraft the beam finds: each a small aircraft at a bearing and a distance, flying on a heading, `size` from its
 // middle to its nose; lit as the beam passes and fading after.
 struct Blip {
   float bearing, distance, size, heading;
 };
 constexpr Blip BLIPS[] = {{16, 0.79f, 0.058f, 305}, {252, 0.47f, 0.046f, 70}, {300, 0.78f, 0.046f, 150}};
 constexpr float BLIP_FADE_DEGREES = 300, BLIP_HALO = 2.1f;  // its halo's radius, in its size
-// A plane's parts, in its size: lines with round ends from (x, y) to (x2, y2), `r` thick; its nose is at y = -1. The
+// An aircraft's parts, in its size: lines with round ends from (x, y) to (x2, y2), `r` thick; its nose is at y = -1. The
 // wings and the tail are drawn on both sides.
 struct Limb {
   float x, y, x2, y2, r;
@@ -131,7 +131,7 @@ inline float from_line(float x, float y, float ax, float ay, float bx, float by)
   const float t = std::clamp((wx * vx + wy * vy) / std::max(1e-9f, vx * vx + vy * vy), 0.0f, 1.0f);
   return far(wx - t * vx, wy - t * vy);
 }
-// How far (x, y), in a plane's size from its middle with its nose up, is outside the plane; negative inside.
+// How far (x, y), in an aircraft's size from its middle with its nose up, is outside the aircraft; negative inside.
 inline float plane_distance(float x, float y) {
   float d = 1e9f;
   x = std::fabs(x);
@@ -177,7 +177,7 @@ inline float bearing_of(float dx, float dy) {
 // The emblem at one size, drawn turned any way, frame after frame into the same pixels.
 class Emblem {
  public:
-  // Bytes prepare() takes for a square `size` pixels a side, with a scope `radius` pixels: so a screen short of memory
+  // Bytes prepare() takes for a square `size` pixels a side, with a scope `radius` pixels: so a Skyscope short of memory
   // can go without.
   static size_t bytes(int size, float radius) {
     return (size_t) size * size * 3 / 2 + (size_t) sprite_wide(radius) * sprite_tall(radius) * 4 + 64 * 1024;
@@ -277,7 +277,7 @@ class Emblem {
         texel[2] = (uint8_t) (held ? band * 255 / held : 0);
       }
     for (int i = 0; i < 256; ++i) glow_[i] = (uint8_t) (glow_at(i * 90.0f / 256) * 256);
-    // Each plane the beam finds, with its halo: how much of each pixel around it is its color when it is lit most.
+    // Each aircraft the beam finds, with its halo: how much of each pixel around it is its color when it is lit most.
     for (size_t i = 0; i < BLIP_COUNT; ++i) {
       const Blip &b = BLIPS[i];
       const float a = b.bearing * PI / 180, halo = b.size * BLIP_HALO * radius + 1;
@@ -289,7 +289,7 @@ class Emblem {
       const float h = b.heading * PI / 180, hs = std::sin(h), hc = std::cos(h), pixel = unit / b.size;
       for (int y = box.y; y < box.y + box.h; ++y)
         for (int x = box.x; x < box.x + box.w; ++x) {
-          // The pixel in the plane's own size, its nose up.
+          // The pixel in the aircraft's own size, its nose up.
           const float dx = (x + 0.5f - cx) * pixel, dy = (y + 0.5f - cy) * pixel;
           const float px = dx * hc + dy * hs, py = -dx * hs + dy * hc;
           const float fringe = std::max(0.0f, 1 - far(px, py) / BLIP_HALO);
@@ -647,7 +647,7 @@ class Emblem {
   int size_ = 0, half_ = 0, sprite_w_ = 0, sprite_h_ = 0;
   float radius_ = 0;
   Colors colors_;
-  // In PSRAM on the screen: a megabyte and more on a large glass.
+  // In PSRAM on the Skyscope: a megabyte and more on a large glass.
   using Words = std::vector<uint16_t, InPsram<uint16_t>>;
   using Bytes = std::vector<uint8_t, InPsram<uint8_t>>;
   Bytes base_;     // the scope with nothing turning in it: how lit each pixel is
@@ -663,7 +663,7 @@ class Emblem {
   float was_ = 0;
   Box hub_box_ = {};
   Box blip_boxes_[BLIP_COUNT] = {};
-  Bytes blip_masks_[BLIP_COUNT];  // each plane and its halo, a byte a pixel of its box
+  Bytes blip_masks_[BLIP_COUNT];  // each aircraft and its halo, a byte a pixel of its box
 };
 
 // How the splash turns it: a sweep that slows evenly to rest at REST_DEGREES, TURN_DEGREES in SPIN_S seconds, slow

@@ -1,5 +1,5 @@
 #pragma once
-// Aviation weather for the place watched, for the screen's weather page (wxpage.cpp): the latest METAR and the TAF of
+// Aviation weather for the place watched, for the Skyscope's weather page (wxpage.cpp): the latest METAR and the TAF of
 // a station (the one set, or the nearest to the place that reports), the GFS MOS for it, and the SIGMETs, G-AIRMETs
 // and pilot reports over the map. The worker asks (worker.cpp); here the addresses and what the answers say.
 //

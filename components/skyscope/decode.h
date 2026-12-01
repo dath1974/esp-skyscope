@@ -16,7 +16,7 @@ struct Times {
   bool png = false, direct = false;
 };
 // The ways a tile is drawn quicker, each of which can be switched off to time the old way (the test API's benchmark,
-// worker.cpp). The screen draws with them all, except `internal`.
+// worker.cpp). The Skyscope draws with them all, except `internal`.
 struct Options {
   bool pngdec = true;    // a PNG by PNGdec, a row at a time; else by pngle, a pixel at a time
   bool table = true;     // the filter as a table (tiles.h paint_table); else each pixel painted
@@ -27,7 +27,7 @@ struct Options {
 };
 bool draw(const uint8_t *data, size_t size, uint16_t *frame, int width, int height, const geo::TileOrigin &at,
           const tiles::Filter &filter, std::string &error, Times *times = nullptr, const Options &options = {});
-// A picture of its own (a plane's photo, photos.h): a JPEG decoded whole into RGB565 pixels in PSRAM, made smaller by
+// A picture of its own (an aircraft's photo, photos.h): a JPEG decoded whole into RGB565 pixels in PSRAM, made smaller by
 // halves until it is no wider than `most_width` and no taller than `most_height`. Freed with heap_caps_free. Null, with
 // `error` set, for bytes it cannot read.
 uint16_t *picture(const uint8_t *data, size_t size, int most_width, int most_height, int &width, int &height,

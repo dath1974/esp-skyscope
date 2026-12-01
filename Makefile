@@ -14,7 +14,7 @@
 #
 # Tests - No Hardware Required
 #   make test             test-host, test-python and test-page: everything
-#                         that needs no screen
+#                         that needs no Skyscope
 #   make test-host        the C++, with the address and undefined-behavior
 #                         sanitizers
 #   make test-python      tools/release_site.py, the mock (tests/mock_feed.py)
@@ -29,7 +29,7 @@
 # Must specify DEVICE=<ESP32 IP Address>. All but test-esp32-public run
 # against a mock here (tests/mock_feed.py, port PORT, 8095 unless given),
 # asking nothing of a public service, so each run goes the same way on every
-# board. Screens tested at once each need their own PORT.
+# board. Skyscopes tested at once each need their own PORT.
 #   make test-esp32       the tests
 #   make test-esp32-full  also each map drawn whole, a restart and sleep
 #   make test-esp32-mock  the mock's receiver and update server, and every
@@ -38,9 +38,9 @@
 #   make test-esp32-soak  memory over SOAK minutes [SOAK=30] [CHURN=0]
 #                         [ASLEEP=0: the screen off that long, then on]
 #   make test-esp32-public  the public services themselves, at a test place
-#   make screenshots      docs/screens.md's pictures, taken from the screen
-#                         over the real maps with made-up planes [ONLY=a,b]
-#                         [PORT=8096 for a second screen at once]
+#   make screenshots      docs/screens.md's pictures, taken from the Skyscope
+#                         over the real maps with made-up aircraft [ONLY=a,b]
+#                         [PORT=8096 for a second Skyscope at once]
 #
 # Release, in order (release.yml does the rest once the tag is pushed)
 #   make release-version VERSION=<x.y.z>
@@ -49,11 +49,11 @@
 #                         check, build and test, then tag v<version>
 #   make release          push main and the tag, which publishes it
 #
-# A screen
+# A Skyscope
 #   make factory-reset DEVICE=<address> [PASSWORD=<its web password>]
-#                         erase everything the screen keeps (its settings,
+#                         erase everything the Skyscope keeps (its settings,
 #                         Wi-Fi networks, password and tally) and restart it
-#                         as a new screen; asks first
+#                         as a new Skyscope; asks first
 #
 # Housekeeping
 #   make clean            remove what the build and tests leave behind
@@ -61,7 +61,7 @@
 #   make help             print this list
 
 DEVICE ?=
-# The mock's port for the tests on a screen: another for each screen tested at once.
+# The mock's port for the tests on a Skyscope: another for each Skyscope tested at once.
 PORT ?= 8095
 # The board a firmware is built for (boards/<BOARD>.yaml), and every board.
 BOARD ?= waveshare-amoled-241
@@ -123,7 +123,7 @@ firmware-esphome-version:
 	@echo $(ESPHOME_VERSION)
 
 # What the firmware build, the tests and Python leave behind. The toolchain
-# ESPHome fetched (.esphome/.espressif) and what it knows of the screen
+# ESPHome fetched (.esphome/.espressif) and what it knows of the Skyscope
 # (.esphome/storage) stay, so the next build need not download them again.
 clean:
 	rm -rf tests/build .esphome/build .esphome/idedata
@@ -135,13 +135,13 @@ help:
 
 test: test-host test-python test-page
 
-# The C++ that needs no screen, with the address and undefined-behavior
+# The C++ that needs no Skyscope, with the address and undefined-behavior
 # sanitizers (ARDUINOJSON_DIR, CXX are used).
 test-host:
 	tests/run.sh
 
-# tools/release_site.py, the manifest the screens read, and tests/mock_feed.py,
-# what the tests on a real screen are served.
+# tools/release_site.py, the manifest the Skyscopes read, and tests/mock_feed.py,
+# what the tests on a real Skyscope are served.
 test-python:
 	python3 -m unittest discover -s tests -p "test_*.py"
 
@@ -149,14 +149,14 @@ test-python:
 test-page:
 	node --test tests/test_page.mjs
 
-# Every kind of aircraft as the screen draws it, on a sheet
-# (tests/build/markers.png), to look at without a screen.
+# Every kind of aircraft as the Skyscope draws it, on a sheet
+# (tests/build/markers.png), to look at without a Skyscope.
 test-markers:
 	mkdir -p tests/build
 	$${CXX:-c++} -std=c++20 -O2 tools/markers.cpp -o tests/build/markers
 	tests/build/markers tests/build/markers.png
 
-# The emblem (components/skyscope/emblem.h) without a screen: docs/emblem.svg,
+# The emblem (components/skyscope/emblem.h) without a Skyscope: docs/emblem.svg,
 # a sheet to look at (tests/build/emblem.png), and the page's own copy
 # (tests/build/emblem-page.svg, pasted into components/skyscope/page.h).
 emblem:
@@ -167,70 +167,70 @@ emblem:
 
 test-esp32:
 	@test -n "$(DEVICE)" || \
-	  { echo "make test-esp32 DEVICE=<the screen's address>"; exit 2; }
+	  { echo "make test-esp32 DEVICE=<the Skyscope's address>"; exit 2; }
 	tests/device_test.py $(DEVICE) --port $(PORT)
 
-# The public services the mock stands in for, each asked by the screen at a
-# test place: that they still answer as the screen expects.
+# The public services the mock stands in for, each asked by the Skyscope at a
+# test place: that they still answer as the Skyscope expects.
 test-esp32-public:
 	@test -n "$(DEVICE)" || \
-	  { echo "make test-esp32-public DEVICE=<the screen's address>"; exit 2; }
+	  { echo "make test-esp32-public DEVICE=<the Skyscope's address>"; exit 2; }
 	tests/device_test.py $(DEVICE) --public
 
 # Also each map drawn whole, a restart that keeps the settings, and the
 # screen going off and waking at a tap.
 test-esp32-full:
 	@test -n "$(DEVICE)" || \
-	  { echo "make test-esp32-full DEVICE=<the screen's address>"; exit 2; }
+	  { echo "make test-esp32-full DEVICE=<the Skyscope's address>"; exit 2; }
 	tests/device_test.py $(DEVICE) --port $(PORT) --maps --reboot --sleep
 
-# The mock's receiver and update server: known planes, a busy sky, every
+# The mock's receiver and update server: known aircraft, a busy sky, every
 # failure a feed or an update server can have, and installs that must fail;
 # with INSTALL=<firmware.ota.bin> that firmware installed from it.
 test-esp32-mock:
 	@test -n "$(DEVICE)" || \
-	  { echo "make test-esp32-mock DEVICE=<the screen's address>"; exit 2; }
+	  { echo "make test-esp32-mock DEVICE=<the Skyscope's address>"; exit 2; }
 	tests/device_test.py $(DEVICE) --port $(PORT) --no-touch --mock \
 	  $(if $(INSTALL),--install $(INSTALL))
 
 # Memory over SOAK minutes (and with CHURN, the view changed every CHURN
-# minutes), under the mock's circling planes.
+# minutes), under the mock's circling aircraft.
 test-esp32-soak:
 	@test -n "$(DEVICE)" || \
-	  { echo "make test-esp32-soak DEVICE=<the screen's address>" \
+	  { echo "make test-esp32-soak DEVICE=<the Skyscope's address>" \
 	    "[SOAK=minutes] [CHURN=minutes] [ASLEEP=minutes]"; exit 2; }
 	tests/device_test.py $(DEVICE) --port $(PORT) --soak $(SOAK) --churn $(CHURN) --asleep $(ASLEEP)
 
-# The pictures in docs/screens.md (tools/screenshots.py): the screen's own
+# The pictures in docs/screens.md (tools/screenshots.py): the Skyscope's own
 # glass at public airports, over the real maps, airspace and weather, with
-# made-up planes served from here (port PORT). ONLY=<scene,...> for some.
+# made-up aircraft served from here (port PORT). ONLY=<scene,...> for some.
 screenshots:
 	@test -n "$(DEVICE)" || \
-	  { echo "make screenshots DEVICE=<the screen's address> [ONLY=a,b]"; exit 2; }
+	  { echo "make screenshots DEVICE=<the Skyscope's address> [ONLY=a,b]"; exit 2; }
 	tools/screenshots.py $(DEVICE) --port $(PORT) $(if $(ONLY),--only $(ONLY))
 
-# Everything the screen keeps erased (POST /api/reset), as its menu's Factory
-# reset does: asked first, since the screen forgets its Wi-Fi networks too and
+# Everything the Skyscope keeps erased (POST /api/reset), as its menu's Factory
+# reset does: asked first, since the Skyscope forgets its Wi-Fi networks too and
 # comes back on its setup network. A screen off the network is reset from its
 # own menu (About, Factory reset). The web password reaches curl from the
 # environment, so that quotes in it are safe.
 factory-reset: override export PASSWORD := $(value PASSWORD)
 factory-reset:
 	@test -n "$(DEVICE)" || \
-	  { echo "make factory-reset DEVICE=<the screen's address>" \
+	  { echo "make factory-reset DEVICE=<the Skyscope's address>" \
 	    "[PASSWORD=<its web password>]"; exit 2; }
-	@printf '%s\n' "This erases everything the screen at $(DEVICE) keeps:" \
+	@printf '%s\n' "This erases everything the Skyscope at $(DEVICE) keeps:" \
 	  "its settings and place, Wi-Fi networks, web password, the day's" \
-	  "tally and Home Assistant's key. It restarts as a new screen on its" \
+	  "tally and Home Assistant's key. It restarts as a new Skyscope on its" \
 	  "setup network. The map card is left as it is."
 	@printf 'Erase it? [y/N] '; read a; test "$$a" = y || \
 	  { echo "Not reset"; exit 1; }
 	@curl -fsS -m 10 -X POST -H 'Content-Type: application/json' \
 	  $${PASSWORD:+-u "admin:$$PASSWORD"} -d '{"factory": true}' \
 	  "http://$(DEVICE)/api/reset" >/dev/null || \
-	  { echo "The screen did not take it (its address, or PASSWORD=...?)"; \
+	  { echo "The Skyscope did not take it (its address, or PASSWORD=...?)"; \
 	    exit 1; }
-	@echo "Erased: the screen restarts as new"
+	@echo "Erased: the Skyscope restarts as new"
 
 # Only skyscope.yaml is committed, and only when it has no other changes.
 release-version:
@@ -275,7 +275,7 @@ release-tag:
 	$(MAKE) firmware-all all
 	git tag -a "v$(SKYSCOPE_VERSION)" -m "$$MSG"
 
-# Asks first: once pushed, the release is built and offered to every screen.
+# Asks first: once pushed, the release is built and offered to every Skyscope.
 release:
 	@git rev-parse -q --verify "refs/tags/v$(SKYSCOPE_VERSION)" \
 	  >/dev/null || \

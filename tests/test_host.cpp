@@ -1,4 +1,4 @@
-// The parts of Skyscope that need no screen or network, on a PC: settings, the feed's JSON, the tile plan, which planes
+// The parts of Skyscope that need no Skyscope or network, on a PC: settings, the feed's JSON, the tile plan, which aircraft
 // a frame shows and where, and the label placement. tests/run.sh builds and runs it; a reply saved from a feed can be
 // given as an argument to read it too.
 #include <ArduinoJson.h>
@@ -22,6 +22,7 @@
 #include "../components/skyscope/follow.h"
 #include "../components/skyscope/geo.h"
 #include "../components/skyscope/glass.h"
+#include "../components/skyscope/hearing.h"
 #include "../components/skyscope/http.h"
 #include "../components/skyscope/pinch.h"
 #include "../components/skyscope/keyboard.h"
@@ -40,6 +41,7 @@
 #include "../components/skyscope/schedule.h"
 #include "../components/skyscope/sightings.h"
 #include "../components/skyscope/sound.h"
+#include "../components/skyscope/spectrum.h"
 #include "../components/skyscope/settings.h"
 #include "../components/skyscope/sprites.h"
 #include "../components/skyscope/swipe.h"
@@ -87,7 +89,7 @@ static void test_geo() {
 }
 
 static void test_scope() {
-  // The radar's scope is on unless switched off, and its beam turns only around it, on the radar. A screen starts on
+  // The radar's scope is on unless switched off, and its beam turns only around it, on the radar. A Skyscope starts on
   // the light street map, not the radar.
   Settings s;
   CHECK(s.map == STREETS && s.theme == LIGHT && !scope_shown(s) && !sweeps(s));
@@ -382,7 +384,7 @@ static void test_settings() {
   CHECK(!apply(bad.as<JsonObjectConst>(), s, error) && error == "sleep_min");
   deserializeJson(bad, R"({"sleep_min":15})");
   CHECK(apply(bad.as<JsonObjectConst>(), s, error) && s.sleep_min == 15);
-  // With the screen off: the planes asked for every minute to start with, and nothing turned on by an alert.
+  // With the screen off: the aircraft asked for every minute to start with, and nothing turned on by an alert.
   CHECK(Settings{}.sleep_poll && Settings{}.sleep_refresh_s == 60 && !Settings{}.alert_wake && !Settings{}.alert_awake);
   deserializeJson(bad, R"({"sleep_refresh_s":5})");
   CHECK(!apply(bad.as<JsonObjectConst>(), s, error) && error == "sleep_refresh_s");
@@ -409,7 +411,7 @@ static void test_settings() {
   Settings back;
   CHECK(apply(out.as<JsonObjectConst>(), back, error));
   CHECK(back.lat == s.lat && back.map == s.map && back.watch.size() == 1 && back.tint == s.tint);
-  // The stored JSON fits its slot (skyscope.cpp Stored) even with every watched plane.
+  // The stored JSON fits its slot (skyscope.cpp Stored) even with every watched aircraft.
   for (int i = 0; i < 12; ++i) s.watch.push_back({"N" + std::to_string(10000 + i), i % 6});
   s.custom_url = std::string("https://") + std::string(180, 'a') + "/{z}/{x}/{y}.png";
   s.receiver_url = std::string("http://") + std::string(150, 'r') + ".json";
@@ -437,7 +439,7 @@ static void test_settings() {
   }
 }
 
-// Off a network, a screen with a radio shows the radar from it alone, after a while; back on one, at once.
+// Off a network, a Skyscope with a radio shows the radar from it alone, after a while; back on one, at once.
 static void test_offline() {
   using offline::AFTER_MS;
   {
@@ -454,7 +456,7 @@ static void test_offline() {
     CHECK(t.update(true, false, 100000 + 2 * AFTER_MS));
   }
   {
-    // A screen without a radio never runs offline: it has nothing to show without the network.
+    // A Skyscope without a radio never runs offline: it has nothing to show without the network.
     offline::Tracker t;
     CHECK(!t.update(false, false, 0) && !t.update(false, false, 10 * AFTER_MS) && !t.offline());
   }
@@ -490,7 +492,7 @@ static void test_offline() {
   CHECK(offline::shown(s, true).map == RADAR);
 }
 
-// The map card as the menu and the page tell of it: what it is, its space in four, and what the screen keeps on it.
+// The map card as the menu and the page tell of it: what it is, its space in four, and what the Skyscope keeps on it.
 static void test_card_words() {
   using namespace tiles;
   card::About a;
@@ -737,12 +739,12 @@ static void test_feed() {
   std::string fi = REPLY;
   fi.replace(fi.find("\"ac\""), 4, "\"aircraft\"");
   CHECK(feed::parse(fi.c_str(), fi.size(), doc, flights, error) && flights.size() == 3);
-  // No more planes than there is room for: the first of the list, in room taken once.
+  // No more aircraft than there is room for: the first of the list, in room taken once.
   std::vector<feed::Flight> two;
   CHECK(feed::parse(fi.c_str(), fi.size(), doc, two, error, 2) && two.size() == 2 && two.capacity() == 2);
   CHECK(feed::parse(fi.c_str(), fi.size(), doc, flights, error, 0) && flights.empty());
   CHECK(!feed::parse("{\"msg\":\"bad\"}", 13, doc, flights, error) && error == "bad");
-  // A reply that calls its planes made up is credited as such; any other is not.
+  // A reply that calls its aircraft made up is credited as such; any other is not.
   bool simulated = true;
   CHECK(feed::parse(fi.c_str(), fi.size(), doc, flights, error, SIZE_MAX, &simulated) && !simulated);
   std::string made_up = fi;
@@ -751,11 +753,11 @@ static void test_feed() {
   made_up.replace(made_up.find("true"), 4, "false");
   CHECK(feed::parse(made_up.c_str(), made_up.size(), doc, flights, error, SIZE_MAX, &simulated) && !simulated);
   CHECK(std::string(feed::credit(RECEIVER, true)) == "simulated" && std::string(feed::credit(RECEIVER)) == "receiver");
-  // An exchange's made-up planes come only from a test's mock standing in for it (a divert): never credited to it.
+  // An exchange's made-up aircraft come only from a test's mock standing in for it (a divert): never credited to it.
   CHECK(std::string(feed::credit(ADSB_FI, true)) == "simulated" && std::string(feed::credit(ADSB_FI)) == "adsb.fi");
   CHECK(std::string(feed::credit(RADIO, true)) == "simulated radio" && std::string(feed::credit(RADIO)) == "radio");
   CHECK(!feed::parse("<html>", 6, doc, flights, error));
-  // Read plane by plane: what is no plane in the list is passed over, and brackets and quotes inside strings are words.
+  // Read aircraft by aircraft: what is no aircraft in the list is passed over, and brackets and quotes inside strings are words.
   const std::string odd = R"({"now":1,"note":"a } and a ] and \" in words","aircraft":[7,"plane",null,[],true,
     {"hex":"a1","lat":1.5,"lon":2.5,"flight":"X]}\"Y","nested":{"a":[1,{"b":"}"}]}},
     {"hex":"a2","lat":"1","lon":2},{"hex":"a3","lat":91,"lon":2},{"hex":"","lat":1,"lon":2},
@@ -771,7 +773,7 @@ static void test_feed() {
   CHECK(!feed::parse(wrong.c_str(), wrong.size(), doc, flights, error));
   CHECK(!feed::parse("", 0, doc, flights, error) && error == "JSON: IncompleteInput");
   CHECK(!feed::parse("{\"now\":1}", 9, doc, flights, error) && error == "no aircraft list");
-  // A crowd: five thousand planes, all read (read whole, a 32-bit chip ran out of slots, and took a minute).
+  // A crowd: five thousand aircraft, all read (read whole, a 32-bit chip ran out of slots, and took a minute).
   std::string crowd = "{\"aircraft\":[";
   for (int i = 0; i < 5000; ++i) {
     char one[160];
@@ -856,7 +858,7 @@ static void test_tiles() {
   s.place_names = true;
   s.map = STREETS;
   CHECK(tiles::credit(s) == "Esri, HERE, Garmin, \xC2\xA9 OpenStreetMap");
-  // A screen that kept CARTO's style takes Esri's in its place.
+  // A Skyscope that kept CARTO's style takes Esri's in its place.
   Settings old;
   JsonDocument carto;
   deserializeJson(carto, R"({"map":"carto_light"})");
@@ -1024,7 +1026,7 @@ static void test_overlay() {
   CHECK(east.vx > 0 && std::abs(east.vy) <= 1);
   CHECK(near(east.vx / (225.0 / 20), 7.5, 0.3));
   CHECK(east.band == 4);
-  // On round glass a plane in a corner is off the glass: not shown, so it takes no place from one that is.
+  // On round glass an aircraft in a corner is off the glass: not shown, so it takes no place from one that is.
   {
     Settings r = s;
     tiles::Plan q = tiles::plan(r, 720, 720, 1);
@@ -1086,7 +1088,7 @@ static void test_overlay() {
     open.alt_max = ALTITUDE_CEILING - 1000;
     CHECK(overlay::shown(low, open, p.view).size() < overlay::shown(flights, open, p.view).size());
   }
-  // Watched planes come last and always show.
+  // Watched aircraft come last and always show.
   s.watch = {{"N12345", 2}};
   s.alt_max = 10000;
   o = overlay::build(flights, s, p.view, tracks, 1000, 12.25f, true);
@@ -1178,7 +1180,7 @@ static void test_overlay() {
 }
 
 static void test_sprites() {
-  // A plane pointing north: its nose at the top, solid in the middle, nothing in the corners.
+  // An aircraft pointing north: its nose at the top, solid in the middle, nothing in the corners.
   const sprites::Mask m = sprites::render(30, 0);
   CHECK(m.size == 33 && m.alpha.size() == 33u * 33u);
   auto at = [&](int x, int y) { return m.alpha[(size_t) y * m.size + x]; };
@@ -1235,7 +1237,7 @@ static void test_shapes() {
     CHECK(outline((Kind) k).count <= 16);
     if (inked <= 60 || edge) std::printf("  kind %s: %d inked, %d on the edge\n", NAMES[k], inked, edge);
   }
-  // The airliner is the plane as it was drawn: its nose up, solid in the middle, wing tips at the sides.
+  // The airliner is the aircraft as it was drawn: its nose up, solid in the middle, wing tips at the sides.
   const sprites::Mask a = sprites::render(30, 0, AIRLINER);
   CHECK(a.alpha[16 * a.size + 16] == 255 && a.alpha[3 * a.size + 16] > 0 && a.alpha[20 * a.size + 2] > 0);
   // A balloon does not turn; a helicopter's rotor is faint and its body solid.
@@ -1263,7 +1265,7 @@ static void test_shapes() {
   // The table names each type once.
   for (size_t i = 0; i < std::size(TYPES); ++i)
     for (size_t j = i + 1; j < std::size(TYPES); ++j) CHECK(std::strcmp(TYPES[i].code, TYPES[j].code) != 0);
-  // By type, an overlay's planes carry their kinds; a plain plane marker draws every one as an airliner.
+  // By type, an overlay's aircraft carry their kinds; a plain aircraft marker draws every one as an airliner.
   feed::Flight heli;
   heli.hex = "h1";
   heli.lat = 40.65;
@@ -1346,7 +1348,7 @@ static void test_emblem() {
   const float mid = BLADE_ROOT + BLADE_LONG * 0.6f;
   CHECK(blade_holds(mid, blade_middle(0.6f)) && !blade_holds(BLADE_TIP + 0.01f, 0) && !blade_holds(mid, 0.2f));
   CHECK(blade_lit(mid, blade_lead(0.6f)) > blade_lit(mid, blade_trail(0.6f)) + 0.5f);
-  // A plane the beam finds: its nose and its wingtips are in it, the air beside its nose is not.
+  // An aircraft the beam finds: its nose and its wingtips are in it, the air beside its nose is not.
   CHECK(plane_distance(0, -0.9f) < 0 && plane_distance(0.9f, 0.4f) < 0 && plane_distance(-0.9f, 0.4f) < 0);
   CHECK(plane_distance(0.6f, -0.8f) > 0.3f);
   // What it takes is said before it is taken, and given back.
@@ -1420,7 +1422,7 @@ static void test_beam() {
   CHECK((near_beam >> 5 & 0x3F) > (far_back >> 5 & 0x3F));
 }
 
-// Following a plane (follow.h): what is asked for it, how it goes when out of reach, and the view moving with it.
+// Following an aircraft (follow.h): what is asked for it, how it goes when out of reach, and the view moving with it.
 static void test_follow() {
   using namespace follow;
   // Flight numbers turned into callsigns; anything else is none.
@@ -1450,7 +1452,7 @@ static void test_follow() {
   CHECK(url(ADSB_LOL, {BY_CALLSIGN, "A/../B"}) == "https://api.adsb.lol/v2/callsign/AB");
   CHECK(lookup_feeds(RECEIVER)[0] == ADSB_LOL && lookup_feeds(ADSB_FI)[0] == ADSB_FI);
 
-  // The settings keep what was typed in one form, and a new plane forgets the old one's hex.
+  // The settings keep what was typed in one form, and a new aircraft forgets the old one's hex.
   Settings s;
   JsonDocument change;
   std::string error;
@@ -1530,7 +1532,7 @@ static void test_follow() {
   found[0].hex = "aaaaaa";
   CHECK(pick(found) == &found[1] && pick({}) == nullptr);
 
-  // The view: kept while the plane is well inside, moved once it is out past KEEP, with the plane behind the middle.
+  // The view: kept while the aircraft is well inside, moved once it is out past KEEP, with the aircraft behind the middle.
   const geo::View v(45.0, -122.0, 7, 480, 640);
   CHECK(!off_center(v, 45.0, -122.0));
   const geo::Place edge = v.place(480 * 0.95, 320);
@@ -1544,7 +1546,7 @@ static void test_follow() {
   const geo::Place corner = v.place(480 * 0.8, 640 * 0.8);
   CHECK(off_center(round, corner.lat, corner.lon));
 
-  // Its own range: from where a step puts it, the plane flies about a minute (a whole zoom either way of it: 40 to 85 s)
+  // Its own range: from where a step puts it, the aircraft flies about a minute (a whole zoom either way of it: 40 to 85 s)
   // before the next step, slow or fast, any way it heads, on a long glass or a round one.
   struct Glass { int w, h; bool round; };
   for (const Glass g : {Glass{480, 640, false}, Glass{640, 480, false}, Glass{466, 466, true}}) {
@@ -1570,7 +1572,7 @@ static void test_follow() {
       }
     }
   }
-  // The next step, drawn ahead: a plane flying straight, reported every few seconds, steps each time into the view
+  // The next step, drawn ahead: an aircraft flying straight, reported every few seconds, steps each time into the view
   // planned for it a step before, and is where a step would put it there.
   for (const Glass g : {Glass{480, 640, false}, Glass{466, 466, true}}) {
     for (const float heading : {10.0f, 75.0f, 135.0f, 260.0f}) {
@@ -1601,7 +1603,7 @@ static void test_follow() {
     }
   }
   {
-    // A plane turned around is nowhere near the spot of the view planned for it, and none is planned without a heading.
+    // An aircraft turned around is nowhere near the spot of the view planned for it, and none is planned without a heading.
     const geo::View shown(52.0, 4.0, 11, 480, 640);
     geo::Place ahead, at;
     CHECK(next_center(shown, 52.0, 4.0, true, 90, ahead) && !next_center(shown, 52.0, 4.0, false, 90, ahead));
@@ -1621,7 +1623,7 @@ static void test_follow() {
   const int jet_nm = plane_range_nm(jet, 51.5, 480, 640, false);
   CHECK(jet_nm >= 5 && jet_nm <= 11);
 
-  // Shown while following: the middle, a world map outside the United States, no rings, the plane watched.
+  // Shown while following: the middle, a world map outside the United States, no rings, the aircraft watched.
   Settings home;
   home.map = SECTIONAL;
   home.lat = 40.6;
@@ -1635,7 +1637,7 @@ static void test_follow() {
   CHECK(shown(home, over).map == SECTIONAL);
   CHECK(shown(home, Center{}).lat == 40.6 && shown(home, Center{}).rings);
   CHECK(in_united_states(61.2, -149.9) && in_united_states(21.3, -157.9) && !in_united_states(51.5, -0.4));
-  // The planes around it: out to the view's far corner from it, at most the exchanges' reach.
+  // The aircraft around it: out to the view's far corner from it, at most the exchanges' reach.
   CHECK(reach_nm(v, 45.0, -122.0) < FEED_REACH_NM);
   const geo::View wide(45.0, -122.0, 2, 480, 640);
   CHECK(reach_nm(wide, 45.0, -122.0) == FEED_REACH_NM);
@@ -1643,7 +1645,7 @@ static void test_follow() {
   const geo::Place west = geo::destination(51.5, -0.4, 270, 1000 * 1000);
   CHECK(west.lon < -10 && west.lat < 51.5 && west.lat > 50);  // due west at first, a great circle bends south
   CHECK(geo::destination(0, 179.5, 90, 200 * 1000).lon < -178);
-  // The followed plane's own label: a data block among planes labeled by callsign, and back to theirs with `auto`.
+  // The followed aircraft's own label: a data block among aircraft labeled by callsign, and back to theirs with `auto`.
   Settings labels;
   labels.label = LABEL_CALLSIGN;
   labels.lat = f.lat;
@@ -1682,7 +1684,7 @@ static void test_follow() {
   CHECK(near(all.front().lat, 40.0, 1e-4) && near(all.back().lat, 40.0 + 2999 * 0.01, 1e-3));
   const auto lately = trail.since(2999 * 1000, 1);  // the last minute: one place a second
   CHECK(lately.size() == 61 && near(lately.back().lat, all.back().lat, 1e-6));
-  // On the frame: thinned to the most asked, the plane's end kept, the far old end cut off.
+  // On the frame: thinned to the most asked, the aircraft's end kept, the far old end cut off.
   const geo::View near_end(all.back().lat, -100.0, 12, 480, 640);
   const auto px = track_on(all, near_end, 50);
   CHECK(!px.empty() && px.size() <= 100 && near(px[px.size() - 1], 320, 1) && near(px[px.size() - 2], 240, 1));
@@ -1704,7 +1706,7 @@ static void test_follow() {
   CHECK(apply(own.as<JsonObjectConst>(), labels, error) && labels.own_range_nm == 40);
   own["own_range_nm"] = MAX_RANGE_NM + 1;
   CHECK(!apply(own.as<JsonObjectConst>(), labels, error) && error == "own_range_nm");
-  // The route: adsb.lol's routeset asked and read, the leg the plane is on, its great circle, the line on the frame,
+  // The route: adsb.lol's routeset asked and read, the leg the aircraft is on, its great circle, the line on the frame,
   // and a view that holds it all.
   JsonDocument doc;
   Route route;
@@ -1732,7 +1734,7 @@ static void test_follow() {
   CHECK(read_routeset(unknown.c_str(), unknown.size(), doc, over_canada, nothing, error) && !nothing.known);
   CHECK(!read_routeset("{", 1, doc, over_canada, nothing, error));
   CHECK(!read_routeset("{}", 2, doc, over_canada, nothing, error));
-  // A route of two legs: the second for a plane between its middle airport and its last.
+  // A route of two legs: the second for an aircraft between its middle airport and its last.
   const std::string two_legs = R"([{"callsign":"UAE2","plausible":true,"_airports":[
       {"icao":"EGLL","lat":51.47,"lon":-0.46},{"icao":"OMDB","lat":25.25,"lon":55.36},{"icao":"YSSY","lat":-33.95,"lon":151.18}]}])";
   Route second;
@@ -1740,7 +1742,7 @@ static void test_follow() {
   CHECK(read_routeset(two_legs.c_str(), two_legs.size(), doc, indian_ocean, second, error) && second.known &&
         second.from == "OMDB" && second.to == "YSSY");
   CHECK(route_leg({{51.47, -0.46}, {25.25, 55.36}}, 40, 25) == 0);
-  // hexdb.io's answer: its airports in the order flown, the plane on the leg; none known is no error.
+  // hexdb.io's answer: its airports in the order flown, the aircraft on the leg; none known is no error.
   CHECK(hexdb_url("baw 266") == "https://hexdb.io/api/v2/routes/BAW266");
   const std::string hexdb = R"({"callsign":"BAW266","origin":{"icao":"KPDX"},"destination":{"icao":"EGLL"},
       "airports":[{"icao":"KPDX","iata":"PDX","latitude":45.5887,"longitude":-122.5975},
@@ -1782,8 +1784,8 @@ static void test_follow() {
   CHECK(age_text(40000) == "40 s" && age_text(12 * 60000) == "12 min" && age_text(3 * hour + 5 * 60000) == "3 h 05 min");
 }
 
-// A plane's card says how fast it climbs or descends, roughly.
-// A tap takes the nearest plane in reach, but the plane followed before any other within its own reach.
+// An aircraft card says how fast it climbs or descends, roughly.
+// A tap takes the nearest aircraft in reach, but the aircraft followed before any other within its own reach.
 static void test_pick() {
   plan::Overlay o;
   o.glide = false;
@@ -1890,7 +1892,7 @@ static void test_providers() {
     own.set_order(RECEIVER, false, false);  // and without falling back: nothing, looked at again in a minute
     CHECK(own.order().size == 0 && !own.choose(30, got, w) && w == 60000);
   }
-  // The radio likewise only on a screen with one: preferred, then the exchanges; and waited for only as long as it
+  // The radio likewise only on a Skyscope with one: preferred, then the exchanges; and waited for only as long as it
   // says (the worker gives a radio with no stick a short Retry-After of its own).
   {
     providers::Providers own;
@@ -1910,7 +1912,7 @@ static void test_providers() {
     o = own.order();
     CHECK(o.size == 4 && o.list[0] == ADSB_FI && o.list[2] == RECEIVER && o.list[3] == RADIO);
   }
-  // The menu steps past the radio on a screen without one, and onto it on one with.
+  // The menu steps past the radio on a Skyscope without one, and onto it on one with.
   {
     const menu::Row *feed_row = nullptr;
     for (const auto &r : menu::rows())
@@ -2000,7 +2002,7 @@ static void test_menu() {
     };
     CHECK(group_of("range_nm") == "Place" && group_of("sweep") == "Map" && group_of("radar_loop") == "Over the map");
     CHECK(group_of("photos") == "Aircraft" && group_of("watch") == "Which aircraft");
-    CHECK(group_of("follow_track_min") == "Follow a plane" && group_of("refresh_s") == "Source");
+    CHECK(group_of("follow_track_min") == "Follow an aircraft" && group_of("refresh_s") == "Source");
     CHECK(group_of("rotation") == "Screen" && group_of("password") == "Network");
     CHECK(group_of("sleep_refresh_s") == "Screen" && group_of("alert_awake") == "Screen");
     CHECK(group_of("overhead_ft") == "Alerts" && group_of("distress_always") == "Sound");
@@ -2047,7 +2049,7 @@ static void test_menu() {
   CHECK(menu::applies(row("bed_off"), st) && !menu::applies(row("bed_on"), st));
   st.bed_wake = true;
   CHECK(menu::applies(row("bed_on"), st));
-  // The followed plane's label and track show only while a plane is named to follow.
+  // The followed aircraft's label and track show only while an aircraft is named to follow.
   st.follow = "";
   CHECK(!menu::applies(row("follow_label"), st) && !menu::applies(row("follow_track_min"), st));
   st.follow = "BAW286";
@@ -2219,20 +2221,20 @@ static void test_places() {
   CHECK(all.size() == 3 && all[0].name == "KJFK" && all[1].name == "ZRH" && all[2].name == "Zürich");
 }
 
-// Where the screen is from the planes its radio hears (locate.h), and from its internet address (places.h).
+// Where the Skyscope is from the aircraft its radio hears (locate.h), and from its internet address (places.h).
 static void test_locate() {
   using locate::Locator;
-  // Too few planes: no place.
+  // Too few aircraft: no place.
   Locator few;
   for (uint32_t i = 0; i < locate::FEWEST_PLANES - 1; ++i) few.add(i + 1, 40 + i * 0.1, -74, 10000, 1000, 1000);
   CHECK(!few.fix().found && few.size() == locate::FEWEST_PLANES - 1);
-  // A plane heard again keeps its loudest place; a fainter one later does not move it.
+  // An aircraft heard again keeps its loudest place; a fainter one later does not move it.
   Locator one;
   one.add(7, 40, -74, 10000, 500, 1000);
   one.add(7, 41, -74, 10000, 900, 2000);
   one.add(7, 42, -74, 10000, 100, 3000);
   CHECK(one.size() == 1);
-  // Six planes around a place on the date line, all as loud: their middle, not the far side of the world.
+  // Six aircraft around a place on the date line, all as loud: their middle, not the far side of the world.
   Locator line;
   for (int i = 0; i < 6; ++i) {
     const geo::Place p = geo::destination(10, 180, i * 60, 30 * locate::NM);
@@ -2251,7 +2253,7 @@ static void test_locate() {
   CHECK(turn.size() == 1);
   turn.expire(0xFFFFF000u + locate::KEEP_MS);
   CHECK(turn.size() == 0);
-  // Full: a louder plane takes the faintest's place, a fainter one is not taken.
+  // Full: a louder aircraft takes the faintest's place, a fainter one is not taken.
   Locator full;
   for (uint32_t i = 0; i < locate::MOST_PLANES; ++i) full.add(i + 1, 40, -74, 10000, 100 + i, 1000);
   full.add(1000, 40, -74, 10000, 50, 1000);
@@ -2259,7 +2261,7 @@ static void test_locate() {
   full.add(1001, 40, -74, 10000, 5000, 1000);
   CHECK(full.size() == locate::MOST_PLANES);
 
-  // Simulated traffic: planes flying straight past a receiver at random heights, distances and headings, each heard
+  // Simulated traffic: aircraft flying straight past a receiver at random heights, distances and headings, each heard
   // every 10 seconds while within its horizon, louder by the square of how near (with a few decibels of fading), and
   // a few bad positions far off. The place found should be within the distance it says, nearly every time.
   uint64_t seed = 12345;
@@ -2307,10 +2309,10 @@ static void test_locate() {
   f.planes = 12;
   f.within_nm = 4.2;
   const places::Found here = places::radio_place(f, false);
-  CHECK(here.name.empty() && here.title == "Radio-based location" && here.source == "this screen's radio" &&
-        here.detail.find("from 12 planes heard, within about 5 NM") != std::string::npos);
+  CHECK(here.name.empty() && here.title == "Radio-based location" && here.source == "this Skyscope's radio" &&
+        here.detail.find("from 12 aircraft heard, within about 5 NM") != std::string::npos);
   CHECK(places::radio_place(f, true).detail.find("within about 8 km") != std::string::npos);
-  CHECK(places::radio_waiting(2) == "The radio has heard 2 of the 6 planes it needs to say where the screen is");
+  CHECK(places::radio_waiting(2) == "The radio has heard 2 of the 6 aircraft it needs to say where the Skyscope is");
 
   // freeipapi.com's answers: a town, one with only its country, one it cannot place, and one that is not JSON.
   JsonDocument doc;
@@ -2361,7 +2363,7 @@ static void test_pinch() {
   // As far as the range goes, either way.
   CHECK(range_nm(p.moved({0, 200}, {599, 200 + 1})) >= MIN_RANGE_NM);
   CHECK(range_nm(p.moved({249, 200}, {250, 200})) > 1000);  // measured where the middle moved to
-  // Out to the whole range on any glass, a plane followed over an ocean in view: 5000 NM fits at the farthest zoom.
+  // Out to the whole range on any glass, an aircraft followed over an ocean in view: 5000 NM fits at the farthest zoom.
   CHECK(range_nm(geo::View(45.6, -122.6, geo::MIN_ZOOM, 480, 640)) == MAX_RANGE_NM);
   CHECK(range_nm(p.moved({-50000, 200}, {50000, 200})) == MIN_RANGE_NM);
   // The frame drawn for one view, drawn again for another: every place lands where the other view has it.
@@ -2636,7 +2638,7 @@ static void test_labels() {
   CHECK(!plan::overlaps(placed[0].box, placed[1].box));
   CHECK(placed[2].box.x + placed[2].box.w <= 600);
 
-  // On round glass a plane near the circle's edge has its label on the glass, not in the corner beyond it.
+  // On round glass an aircraft near the circle's edge has its label on the glass, not in the corner beyond it.
   std::vector<plan::Label> rim(1);
   rim[0] = {{620, 620}, 6, 60, 20, false};
   const auto square = plan::place_labels(rim, 720, 720, 4, 20);
@@ -2806,7 +2808,7 @@ static void test_adsb() {
   far.add(msg("8D40621D58C382D690C8AC2863A7"), 2000);
   CHECK(far.flights(2000).empty() && far.counts().bad_positions == 1);
 
-  // Identity and velocity on the same plane.
+  // Identity and velocity on the same aircraft.
   t.add(msg("8D4840D6202CC371C32CE0576098"), 2000);
   const auto &klm = t.planes().at(0x4840D6);
   CHECK(klm.callsign == "KLM1023");
@@ -2818,7 +2820,7 @@ static void test_adsb() {
   const auto &as = t.planes().at(0xA05F21);
   CHECK(as.has_speed && as.speed == 375 && as.has_heading && near(as.heading, 243.98, 0.01) && as.climb == -2304);
 
-  // An overlaid message counts only for a plane heard by its own address lately.
+  // An overlaid message counts only for an aircraft heard by its own address lately.
   modes::Message overlaid;
   overlaid.df = 5;
   overlaid.bits = 56;
@@ -3032,7 +3034,7 @@ static void test_tour() {
   // The welcome waits for its key, whatever the glass shows.
   CHECK(g.step() == tour::WELCOME && !g.look(seen, 1000) && !g.look(seen, 60000) && g.step() == tour::WELCOME);
   CHECK(g.next(seen) && g.step() == tour::PLANE && !g.done());
-  CHECK(std::string(tour::words(tour::PLANE, seen).ask) == "Tap a plane.");
+  CHECK(std::string(tour::words(tour::PLANE, seen).ask) == "Tap an aircraft.");
   // A step waits for its touch as long as it takes.
   CHECK(!g.look(seen, 70000) && !g.look(seen, 700000) && g.step() == tour::PLANE);
   // The touch made: said at once, and the step stays while what it opened is open.
@@ -3079,7 +3081,7 @@ static void test_tour() {
   CHECK(!g.look(seen, 0xFFFFFFF0u) && !g.look(seen, 100) && g.look(seen, 0xFFFFFFF0u + Guide::HOLD_MS));
   CHECK(g.step() == tour::ADDRESS);
 
-  // A screen with only its radar has no map to swipe to: that step is left out, and its dot.
+  // A Skyscope with only its radar has no map to swipe to: that step is left out, and its dot.
   Seen bare;
   bare.can_swipe = false;
   CHECK(tour::touches(seen) == 8 && tour::touches(bare) == 7);
@@ -3087,8 +3089,8 @@ static void test_tour() {
   CHECK(tour::touch_index(tour::WELCOME, seen) == -1 && tour::touch_index(tour::PLANE, seen) == 0);
   CHECK(tour::touch_index(tour::WEATHER, seen) == 5 && tour::touch_index(tour::WEATHER, bare) == 4);
   CHECK(tour::touch_index(tour::FINISH, seen) == 8 && tour::after(tour::FINISH, seen) == tour::STEPS);
-  // With no plane on the glass the first step says so instead of asking for a tap that cannot be made.
-  CHECK(std::string(tour::words(tour::PLANE, bare).ask).find("No plane") == 0);
+  // With no aircraft on the glass the first step says so instead of asking for a tap that cannot be made.
+  CHECK(std::string(tour::words(tour::PLANE, bare).ask).find("No aircraft") == 0);
   // Every step has a name, a heading and something to do; only the steps with a touch can be made.
   for (int s = 0; s < tour::STEPS; ++s) {
     const tour::Words w = tour::words((tour::Step) s, seen);
@@ -3099,7 +3101,7 @@ static void test_tour() {
   CHECK(!tour::made(tour::WELCOME, all) && !tour::made(tour::FINISH, all) && tour::made(tour::TALLY, all));
   CHECK(!tour::open(tour::ADDRESS, all) && tour::open(tour::WEATHER, all));
 
-  // The setting: a new screen is shown the tour, and it is a setting like any other.
+  // The setting: a new Skyscope is shown the tour, and it is a setting like any other.
   Settings s;
   CHECK(s.tour);
   JsonDocument change;
@@ -3167,15 +3169,15 @@ static void test_firmware() {
   CHECK(!c.upload_started());
   c.upload_ended();
   CHECK(!c.busy() && c.error.empty());
-  // The screen's own install says it is updating already: its own download is no second start.
+  // The Skyscope's own install says it is updating already: its own download is no second start.
   CHECK(u.busy() && !u.upload_started() && !u.uploading);
   u.upload_ended();
   CHECK(u.busy() && u.updating);
 }
 
 // What tests/mock_services.py answers in place of each public service (tests/run.sh writes it to $MOCK_ANSWERS), read
-// with the screen's own parsers: what a test against the mock expects is what the screen makes of it.
-// Which way to look for a plane, and when it passes near.
+// with the Skyscope's own parsers: what a test against the mock expects is what the Skyscope makes of it.
+// Which way to look for an aircraft, and when it passes near.
 static void test_sight() {
   CHECK(near(geo::bearing(0, 0, 1, 0), 0, 1e-9) && near(geo::bearing(0, 0, 0, 1), 90, 1e-9));
   CHECK(near(geo::bearing(0, 0, -1, 0), 180, 1e-9) && near(geo::bearing(0, 0, 0, -1), 270, 1e-9));
@@ -3217,7 +3219,7 @@ static void test_sight() {
   CHECK(overlay::distance_text(12.4 * geo::NM, false) == "12 NM" && overlay::distance_text(950, true) == "0.9 km");
 }
 
-// A plane's photo from Planespotters.net: one that can be shown as its terms ask, or none.
+// An aircraft's photo from Planespotters.net: one that can be shown as its terms ask, or none.
 static void test_photos() {
   CHECK(photos::url_for("a1b2c3") == "https://api.planespotters.net/pub/photos/hex/A1B2C3");
   JsonDocument doc;
@@ -3337,7 +3339,7 @@ static void test_sound() {
   }
 }
 
-// What the screen has seen in range: visits, the day's tally, the log and the alerts.
+// What the Skyscope has seen in range: visits, the day's tally, the log and the alerts.
 // The screen off: the exchanges asked less often, and which alerts turn it on again.
 static void test_asleep() {
   Settings s;
@@ -3350,7 +3352,7 @@ static void test_asleep() {
   CHECK(asleep::polls(s, false) && asleep::polls(s, true));
   s.sleep_poll = false;
   CHECK(asleep::polls(s, false) && !asleep::polls(s, true));
-  // Woken only where asked, and by a watched plane or an emergency, never one close by.
+  // Woken only where asked, and by a watched aircraft or an emergency, never one close by.
   s = Settings{};
   using sightings::EMERGENCY;
   using sightings::OVERHEAD;
@@ -3372,7 +3374,7 @@ static void test_asleep() {
         !asleep::wakes(WATCHED, "", s, 23 * 60, false));
   s.quiet_bedtime = false;
   CHECK(asleep::wakes(WATCHED, "", s, 23 * 60, false));
-  // A plane counts as still there for three reports and a minute, at the pace the reports come.
+  // An aircraft counts as still there for three reports and a minute, at the pace the reports come.
   s = Settings{};
   CHECK(asleep::present_ms(s, 0) == 90000 && asleep::present_ms(s, 60000) == 240000);
 }
@@ -3411,12 +3413,12 @@ static void test_sightings() {
                                       plane("a00003", 40, "DAL3"), truck};
   book.see(report, s, t0, 20261110, 14, alerts, ended);
   CHECK(book.today().planes == 2 && book.today().hours[14] == 2 && book.in_range() == 2 && book.today().busiest == 2);
-  CHECK(book.alerting() == 1);  // the watched one in range, not the plane beyond it
+  CHECK(book.alerting() == 1);  // the watched one in range, not the aircraft beyond it
   CHECK(alerts.size() == 1 && alerts[0].kind == WATCHED && alerts[0].name == "N12345" && alerts[0].color == 5 &&
         alerts[0].text == "N12345 is in range, 12 NM N");
   CHECK(book.today().closest.set && std::string(book.today().closest.name) == "UAL1" &&
         near(book.today().closest.value, 5 * geo::NM, 1));
-  // The same planes again: no new count, no new alert; one squawks 7700.
+  // The same aircraft again: no new count, no new alert; one squawks 7700.
   alerts.clear();
   report[0].squawk = "7700";
   report[0].emergency = true;
@@ -3427,7 +3429,7 @@ static void test_sightings() {
   alerts.clear();
   book.see(report, s, t0 + 20, 20261110, 14, alerts, ended);
   CHECK(alerts.empty() && book.alerting() == 2);  // still there, with no new alert: the emergency and the watched
-  // A plane passing close by, where asked for: within 3 NM and below 13000 ft, once a visit; not the one 12 NM off,
+  // An aircraft passing close by, where asked for: within 3 NM and below 13000 ft, once a visit; not the one 12 NM off,
   // nor one too high.
   {
     Book near_book;
@@ -3463,7 +3465,7 @@ static void test_sightings() {
   CHECK(types.size() == 2 && types[0].n == 1);
   // The day as its page on the glass tells it (today.h).
   {
-    CHECK(today::summary(book) == "2 planes today, 1 in range now");
+    CHECK(today::summary(book) == "2 aircraft today, 1 in range now");
     CHECK(today::summary(Book{}).rfind("Nothing seen yet", 0) == 0 && today::lines(Book{}, false).empty());
     CHECK(today::busiest_hour(book.today()) == 14 && today::busiest_hour(Day{}) == -1);
     CHECK(today::day_name(20261110) == "Nov 10" && today::day_name(20260101) == "Jan 1" && today::day_name(0) == "");
@@ -3474,9 +3476,9 @@ static void test_sightings() {
     };
     const auto lines = today::lines(book, false);
     CHECK(has(lines, today::QUIET, "3 visits, busiest hour 14:00 (2)"));
-    // The tiles at the top: the planes today, those in range now, the most at once; none before the clock is set.
+    // The tiles at the top: the aircraft today, those in range now, the most at once; none before the clock is set.
     const auto stats = today::stats(book);
-    CHECK(stats.size() == 3 && stats[0].value == "2" && stats[0].caption == "planes today" && stats[1].value == "1" &&
+    CHECK(stats.size() == 3 && stats[0].value == "2" && stats[0].caption == "aircraft today" && stats[1].value == "1" &&
           stats[2].value == "2" && stats[2].caption == "most at once");
     CHECK(today::stats(Book{}).empty());
     // A record's row has its parts for the page's columns; a list's row its share of the longest.
@@ -3484,7 +3486,7 @@ static void test_sightings() {
       if (l.text == "Nearest  UAL1, 2.0 NM") CHECK(l.label == "Nearest" && l.name == "UAL1" && l.value == "2.0 NM" && l.share < 0);
       if (l.tone != today::HEADING && l.label.empty() && !l.name.empty()) CHECK(l.share > 0 && l.share <= 1 && !l.value.empty());
     }
-    CHECK(has(lines, today::PLAIN, "2 watched planes, 1 emergency"));
+    CHECK(has(lines, today::PLAIN, "2 watched aircraft, 1 emergency"));
     CHECK(has(lines, today::HEADING, "Records today") && has(lines, today::PLAIN, "Nearest  UAL1, 2.0 NM"));
     CHECK(has(lines, today::PLAIN, "Highest  UAL1, 12000 ft") && has(lines, today::PLAIN, "Fastest  UAL1, 300 kt"));
     CHECK(has(lines, today::HEADING, "Most common types"));
@@ -3493,7 +3495,7 @@ static void test_sightings() {
     CHECK(has(metric, today::PLAIN, "Nearest  UAL1, 3.7 km") && has(metric, today::PLAIN, "Highest  UAL1, 3658 m") &&
           has(metric, today::PLAIN, "Fastest  UAL1, 556 km/h"));
   }
-  // Two planes known by made-up addresses ("~", TIS-B) are two planes, and neither is the transponder at that address.
+  // Two aircraft known by made-up addresses ("~", TIS-B) are two aircraft, and neither is the transponder at that address.
   {
     Book apart;
     std::vector<Alert> none;
@@ -3568,8 +3570,211 @@ static void test_numbers() {
   CHECK(tenths(2.04) == "2.0" && tenths(9.96) == "10.0" && tenths(-0.5) == "-0.5" && tenths(0) == "0.0");
 }
 
-// What tests/mock_radio.py makes of made-up planes (the messages tools/screenshots.py hands a screen's radio), read
-// with the screen's own decoder: each plane comes out where it was, as it was.
+// The radio's page and its gain (hearing.h): the tuner's gains, its powers in dBFS, and a minute of seconds.
+static void test_hearing() {
+  using namespace sky::hearing;
+  // librtlsdr's R820T gains, and the 48.3 dB its steps make between 48.0 and 49.6.
+  const std::vector<int> want = {0,   9,   14,  27,  37,  77,  87,  125, 144, 157, 166, 197, 207, 229, 254,
+                                 280, 297, 328, 338, 364, 372, 386, 402, 421, 434, 439, 445, 480, 483, 496};
+  CHECK(gains() == want);
+  CHECK(snapped(496) == 496 && snapped(495) == 496 && snapped(400) == 402 && snapped(0) == 0 && snapped(-1) == AUTO);
+  CHECK(snapped(9999) == 496);
+  const Steps top = steps_for(496);
+  CHECK(top.total == 496 && top.lna == 15 && top.mix == 14);
+  CHECK(steps_for(0).total == 0 && steps_for(0).lna == 0 && steps_for(0).mix == 0);
+  CHECK(stepped(496, 1) == 496 && stepped(496, -1) == 483 && stepped(0, -1) == 0 && stepped(0, 1) == 9);
+  CHECK(stepped(AUTO, -1) == 496 && stepped(AUTO, 1) == 496 && stepped(400, -1) == 386);
+  CHECK(gain_words(496) == "49.6 dB" && gain_words(9) == "0.9 dB" && gain_words(AUTO) == "Automatic");
+  // Full scale is 0 dBFS; a tenth of it -10; nothing at the bottom of the scale.
+  CHECK(std::fabs(dbfs(16256)) < 0.01f && std::fabs(dbfs(1626) + 10.0f) < 0.01f && dbfs(0) == QUIETEST_DB);
+  CHECK(std::fabs(dbfs(330) + 16.92f) < 0.05f);
+  CHECK(db_words(-16.92f) == "\xE2\x88\x92" "16.9 dBFS" && db_words(0) == "0.0 dBFS");
+  CHECK(range_words(-18.1f, -16.4f) == "\xE2\x88\x92" "18.1 to \xE2\x88\x92" "16.4 dBFS");
+  CHECK(rate_words(0) == "0" && rate_words(0.24f) == "0.2" && rate_words(12.4f) == "12" && over_words(-3) == "0.0 dB");
+  // A second from two snapshots: rates, and the strength of what was heard.
+  Snapshot a, b;
+  a.ms = 1000;
+  b.ms = 3000;
+  a.samples = 0;
+  b.samples = 4000000;
+  a.messages = 10;
+  b.messages = 30;
+  a.preambles = 100;
+  b.preambles = 120;
+  b.noise = 330;
+  b.peak = 16256;
+  b.mean = 1626;
+  Second s = between(a, b);
+  CHECK(s.samples == 2000000 && s.messages == 10 && s.preambles == 10 && s.heard);
+  CHECK(std::fabs(s.peak_db) < 0.01f && std::fabs(s.mean_db + 10.0f) < 0.01f);
+  // A count that went back counts nothing; no message, nothing heard.
+  a.messages = 50;
+  b.peak = 0;
+  s = between(a, b);
+  CHECK(s.messages == 0 && !s.heard && s.peak_db == QUIETEST_DB);
+  // Across millis() wrapping.
+  a.ms = 0xFFFFFC18u;
+  b.ms = 1000;
+  CHECK(between(a, b).samples == 2000000);
+  // The last minute: sixty seconds kept, the oldest let go.
+  History h;
+  float low, high, loud;
+  h.noise_range(low, high);
+  CHECK(h.size() == 0 && !h.last() && low == QUIETEST_DB && !h.loudest(loud));
+  for (int i = 0; i < 70; ++i) {
+    Second one;
+    one.messages = (float) i;
+    one.noise_db = -20.0f + (i % 5);
+    one.heard = i == 65;
+    one.peak_db = -3.0f;
+    h.add(one);
+  }
+  CHECK(h.size() == History::SECONDS && h.at(0).messages == 10 && h.last()->messages == 69);
+  CHECK(h.most_messages() == 69 && h.messages() == (10 + 69) * 30);
+  h.noise_range(low, high);
+  CHECK(low == -20.0f && high == -16.0f && h.loudest(loud) && loud == -3.0f);
+  // The noise chart spreads the minute's range, a dB either side, over its room.
+  CHECK(noise_bar(-20.0f, -20.0f, -16.0f, 60) == 10 && noise_bar(-16.0f, -20.0f, -16.0f, 60) == 50);
+  CHECK(noise_bar(-99.0f, -20.0f, -16.0f, 60) == 1 && noise_bar(0, -20.0f, -16.0f, 60) == 60);
+  // Set against an exchange: the listed aircraft by distance, and those heard among them.
+  const Coverage cv = cover({{0xa1b2c3, 10}, {0x111111, 40}, {0x222222, 90}, {0x333333, 30}}, {0x222222, 0xa1b2c3, 5});
+  CHECK(cv.online[0] == 1 && cv.heard[0] == 1 && cv.online[1] == 3 && cv.heard[1] == 1 && cv.online[2] == 4 &&
+        cv.heard[2] == 2);
+  CHECK(of_words(2, 4) == "2 of 4" && of_words(0, 0) == "None up" && of_words(0, -1) == "-");
+  CHECK(address_of("a1b2c3") == 0xa1b2c3 && address_of("A1B2C3") == 0xa1b2c3 && address_of("~a1b2c") == 0 &&
+        address_of("a1b2") == 0);
+  // Before and after a mark: averages over each, the better ones told.
+  Trial trial;
+  CHECK(!trial.marked() && cells(trial.now()).text[0] == "-");
+  for (int i = 0; i < 10; ++i) {
+    Second one;
+    one.gain = 496;
+    one.noise_db = -17.0f;
+    one.messages = 0.2f;
+    one.online = 10;
+    one.online_heard = 1;
+    one.farthest_nm = i == 3 ? 20.0f : -1;
+    trial.add(one);
+  }
+  trial.mark();
+  for (int i = 0; i < 4; ++i) {
+    Second one;
+    one.gain = 421;
+    one.noise_db = -19.0f;
+    one.messages = 2.0f;
+    one.online = i == 0 ? -1 : 10;
+    one.online_heard = 5;
+    one.farthest_nm = 35.4f;
+    trial.add(one);
+  }
+  CHECK(trial.marked() && trial.before().seconds == 10 && trial.now().seconds == 4);
+  CHECK(std::fabs(trial.before().noise() + 17.0f) < 0.001f && std::fabs(trial.before().rate() - 0.2f) < 0.001f);
+  CHECK(std::fabs(trial.now().heard_share() - 0.5f) < 0.001f && trial.now().online_seconds == 3);
+  const Cells was = cells(trial.before()), is = cells(trial.now(), &trial.before());
+  CHECK(was.text[0] == "49.6" && was.text[1] == "\xE2\x88\x92" "17.0" && was.text[2] == "0.2" && was.text[3] == "10 %" &&
+        was.text[4] == "20 NM");
+  CHECK(is.text[0] == "42.1" && is.text[2] == "2.0" && is.text[3] == "50 %" && is.text[4] == "35 NM");
+  CHECK(!is.better[0] && is.better[1] && is.better[2] && is.better[3] && is.better[4]);
+  CHECK(!cells(trial.before(), &trial.now()).better[1]);
+  Tally mixed;
+  Second g1, g2;
+  g1.gain = 496;
+  g2.gain = AUTO;
+  mixed.add(g1);
+  CHECK(!mixed.mixed_gain && cells(mixed).text[3] == "-" && cells(mixed).text[4] == "-");
+  mixed.add(g2);
+  CHECK(mixed.mixed_gain && cells(mixed).text[0] == "Mixed");
+  Tally automatic;
+  automatic.add(g2);
+  CHECK(cells(automatic).text[0] == "Auto");
+  CHECK(duration_words(45) == "45 s" && duration_words(185) == "3:05" && duration_words(3720) == "1:02:00");
+  // The setting: any gain the tuner has, or automatic, and one between taken as the next it has.
+  Settings st;
+  std::string error;
+  JsonDocument doc;
+  doc["radio_gain"] = 400;
+  CHECK(apply(doc.as<JsonObjectConst>(), st, error) && st.radio_gain == 402);
+  doc["radio_gain"] = -1;
+  CHECK(apply(doc.as<JsonObjectConst>(), st, error) && st.radio_gain == AUTO);
+  doc["radio_gain"] = 497;
+  CHECK(!apply(doc.as<JsonObjectConst>(), st, error) && error == "radio_gain");
+  doc["radio_gain"] = -2;
+  CHECK(!apply(doc.as<JsonObjectConst>(), st, error));
+  // The menu's row: shown only with a radio, and every gain among its choices.
+  const menu::Row *gain_row = nullptr;
+  for (const auto &r : menu::rows())
+    if (std::string(r.key) == "radio_gain") gain_row = &r;
+  CHECK(gain_row && gain_row->choices.size() == gains().size() + 1);
+  if (gain_row) {
+    const bool fitted = radio_fitted;
+    radio_fitted = false;
+    CHECK(!menu::applies(*gain_row, st));
+    radio_fitted = true;
+    CHECK(menu::applies(*gain_row, st));
+    st.radio_gain = 496;
+    CHECK(menu::shown(*gain_row, st) == "49.6 dB");
+    CHECK(menu::stepped(*gain_row, st, -1) && st.radio_gain == 483);
+    st.radio_gain = 496;
+    CHECK(!menu::stepped(*gain_row, st, 1));  // the most is the last
+    radio_fitted = fitted;
+  }
+}
+
+// The radio's page's spectrum and levels (spectrum.h): a tone where it is, a floor that spurs cannot move, the
+// waterfall's colors, and the samples' levels and clipping.
+static void test_spectrum() {
+  using namespace sky::spectrum;
+  // An FFT of a tone puts it in its bin.
+  std::complex<float> x[16];
+  for (int i = 0; i < 16; ++i) x[i] = std::polar(1.0f, 2.0f * 3.14159265f * 3 * i / 16);
+  fft(x, 16);
+  for (int k = 0; k < 16; ++k) CHECK(k == 3 ? std::abs(x[k] - 16.0f) < 0.01f : std::abs(x[k]) < 0.01f);
+  // A tone 250 kHz over the middle, as loud as the stick allows less a little: in its bin, near 0 dBFS, and the
+  // floor far under it.
+  const int over = BINS / 8;  // 250 kHz in 7.8 kHz bins
+  std::vector<uint8_t> iq(2 * BINS * 4);
+  for (int i = 0; i < BINS * 4; ++i) {
+    const double a = 2 * 3.14159265358979 * over * i / BINS;
+    iq[2 * i] = (uint8_t) std::lround(127.5 + 120 * std::cos(a));
+    iq[2 * i + 1] = (uint8_t) std::lround(127.5 + 120 * std::sin(a));
+  }
+  Analyzer an;
+  an.add(iq.data(), BINS * 4, 99);
+  CHECK(an.count() == 4);
+  float line[BINS];
+  an.take(line);
+  CHECK(an.count() == 0);
+  const int peak = (int) (std::max_element(line, line + BINS) - line);
+  CHECK(peak == BINS / 2 + over);
+  CHECK(std::fabs(mhz_of(peak) - 1090.25f) < 0.001f && mhz_of(0) == 1089.0f);
+  CHECK(line[peak] > -1.0f && line[peak] < 0.1f);
+  const float floor = floor_of(line);
+  CHECK(floor < -40);
+  const Spur spur = strongest_spur(line, floor);
+  CHECK(spur.bin == peak && spur.over_db > 40);
+  // The stick's own spike in the middle is left out.
+  float flat[BINS];
+  std::fill(flat, flat + BINS, -50.0f);
+  flat[BINS / 2] = -10;
+  flat[BINS / 2 + 1] = -20;
+  flat[10] = -45;
+  CHECK(floor_of(flat) == -50.0f && strongest_spur(flat, -50).bin == 10 && strongest_spur(flat, -50).over_db == 5);
+  // The waterfall: the background at the floor, the accent at +12 dB, white at +24 and over.
+  CHECK(heat(0, 0x000000, 0x00FF80) == 0x000000 && heat(-5, 0x101010, 0x00FF80) == 0x101010);
+  CHECK(heat(12, 0, 0x00FF80) == 0x00FF80 && heat(30, 0, 0x00FF80) == 0xFFFFFF && heat(6, 0, 0x00FF80) == 0x008040);
+  // The levels: the middle is silence, an end is clipped.
+  Levels lv;
+  const uint8_t samples[] = {128, 127, 127, 128, 255, 128, 0, 0, 160, 128, 128, 96};
+  lv.add(samples, 6);
+  CHECK(lv.samples == 6 && lv.clipped == 2 && lv.bins[0] == 2 && lv.bins[31] == 2 && lv.bins[8] == 1 && lv.bins[7] == 1);
+  CHECK(std::fabs(lv.clipped_percent() - 33.333f) < 0.01f && lv.typical() == 25 && lv.strongest() == 100);
+  lv.clear();
+  CHECK(lv.samples == 0 && lv.typical() == 0 && lv.clipped_percent() == 0);
+  CHECK(level_bar(0, 100, 50) == 0 && level_bar(100, 100, 50) == 50 && level_bar(1, 1000000, 50) == 3);
+}
+
+// What tests/mock_radio.py makes of made-up aircraft (the messages tools/screenshots.py hands a Skyscope's radio), read
+// with the Skyscope's own decoder: each aircraft comes out where it was, as it was.
 static void test_mock_radio() {
   const char *file = std::getenv("MOCK_RADIO");
   if (!file) {
@@ -3652,7 +3857,7 @@ static void test_mock_answers() {
         advisories.size() == 2);
   std::vector<weather::Pirep> reports;
   CHECK(weather::read_pireps(pireps.c_str(), pireps.size(), doc, reports, error) && reports.size() == 1);
-  // The radar's latest scan, the airport and the place searched for, and an exchange's planes.
+  // The radar's latest scan, the airport and the place searched for, and an exchange's aircraft.
   const std::string latest = read("radar-latest");
   CHECK(radar::read_latest(latest.c_str(), latest.size(), doc) == 1793347800u / 60 - 5);
   std::vector<places::Found> found;
@@ -3661,7 +3866,7 @@ static void test_mock_answers() {
   found.clear();
   CHECK(places::read_nominatim(osm.c_str(), osm.size(), "testville", doc, found, error) && found.size() == 1 &&
         found[0].name == "Testville");
-  // Where the screen's address is: the mock's town, a little south of its place.
+  // Where the Skyscope's address is: the mock's town, a little south of its place.
   places::Found here;
   const std::string ip = read("ip-place");
   CHECK(places::read_ip_place(ip.c_str(), ip.size(), doc, here, error) && here.name == "Testville" &&
@@ -3671,7 +3876,7 @@ static void test_mock_answers() {
   std::vector<feed::Flight> flights;
   const std::string exchange = read("exchange");
   CHECK(feed::parse(exchange.c_str(), exchange.size(), doc, flights, error) && flights.size() == 1);
-  // A plane looked up by its callsign, worldwide (follow.h): that plane.
+  // An aircraft looked up by its callsign, worldwide (follow.h): that aircraft.
   flights.clear();
   const std::string lookup = read("lookup");
   CHECK(feed::parse(lookup.c_str(), lookup.size(), doc, flights, error) && flights.size() == 1 &&
@@ -3682,7 +3887,7 @@ static void test_mock_answers() {
   CHECK(follow::read_hexdb(hexdb_answer.c_str(), hexdb_answer.size(), doc, follow::RouteAsk{"MOCK1", lat, lon},
                            hexdb_route, error) &&
         hexdb_route.known && hexdb_route.from == "KTST" && hexdb_route.to == "KFAR");
-  // A plane's photo, as Planespotters.net answers: its thumbnail, its page and its photographer.
+  // An aircraft's photo, as Planespotters.net answers: its thumbnail, its page and its photographer.
   photos::Photo photo;
   const std::string photo_answer = read("photo");
   CHECK(photos::read(photo_answer.c_str(), photo_answer.size(), doc, photo, error) && photo.known &&
@@ -3741,6 +3946,8 @@ int main(int argc, char **argv) {
   test_sight();
   test_sightings();
   test_numbers();
+  test_hearing();
+  test_spectrum();
   test_sound();
   test_asleep();
   test_mock_answers();

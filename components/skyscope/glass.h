@@ -1,7 +1,7 @@
 #pragma once
 // The glass's shape. Most are rectangles the size of the display; a round one is a circle as wide as a square display,
-// and its corners are not there at all. What sits on the glass (the pages, the status, the credit, a plane's card, the
-// planes and their labels) asks here where it may go, so nothing lands in a corner nobody can see or touch.
+// and its corners are not there at all. What sits on the glass (the pages, the status, the credit, an aircraft card, the
+// aircraft and their labels) asks here where it may go, so nothing lands in a corner nobody can see or touch.
 #include <algorithm>
 #include <cmath>
 

@@ -1,5 +1,5 @@
 #pragma once
-// The settings the screen's own menu offers (a long press on the map opens it), one row each: what it is called, the
+// The settings the Skyscope's own menu offers (a long press on the map opens it), one row each: what it is called, the
 // values its arrows step through, how it is typed on the menu's keyboard (keyboard.h), and the maps it applies to. A
 // row with choices steps through them; a row with a pad is typed as well, or only, where it has no choices. A row's
 // change goes through settings.h apply(), as the web page's does, so the menu offers nothing the settings would refuse
@@ -27,7 +27,7 @@ using keyboard::Pad;
 enum Kind : uint8_t { TEXT, NUMBER, FLAG, PLACE, COLOR };
 struct Choice {
   const char *value;  // as JSON takes it: a word, or a whole number written out
-  const char *label;  // as the screen shows it
+  const char *label;  // as the Skyscope shows it
 };
 // The maps a row applies to, a bit a MapStyle.
 constexpr uint16_t bit(MapStyle m) { return (uint16_t) (1u << m); }
@@ -47,15 +47,32 @@ struct Row {
   const char *hint = "";     // what the keyboard says under the text: what the value may be
   std::vector<const char *> needs = {};  // flags that must be on, or words that must be set, for the row to show
   size_t most = 0;  // bytes the keyboard takes; 0 for its pad's own
-  bool speaker = false;  // only on a screen with a speaker (settings.h speaker_fitted)
+  bool speaker = false;  // only on a Skyscope with a speaker (settings.h speaker_fitted)
+  bool radio = false;    // only on a Skyscope with a radio (settings.h radio_fitted)
 };
+
+// The radio's gains as a row's choices: automatic, then every one the tuner has, its value in tenths of a dB.
+inline std::vector<Choice> gain_choices() {
+  static std::vector<std::string> words;  // the choices' text, kept as long as the table
+  if (words.empty()) {
+    words.push_back("-1");
+    words.push_back(hearing::gain_words(hearing::AUTO));
+    for (int g : hearing::gains()) {
+      words.push_back(std::to_string(g));
+      words.push_back(hearing::gain_words(g));
+    }
+  }
+  std::vector<Choice> out;
+  for (size_t i = 0; i + 1 < words.size(); i += 2) out.push_back({words[i].c_str(), words[i + 1].c_str()});
+  return out;
+}
 
 inline const std::vector<Row> &rows() {
   using namespace keyboard;
   static const std::vector<Row> table = {
-      // Place: where the screen is and how far it looks.
+      // Place: where the Skyscope is and how far it looks.
       {.key = "place", .name = "Place", .kind = PLACE, .pad = WORDS,
-       .hint = "An airport code (KJFK), an airport's name, a town or an address; or Locate, for where the screen is",
+       .hint = "An airport code (KJFK), an airport's name, a town or an address; or Locate, for where the Skyscope is",
        .most = 60},
       {.key = "lat", .name = "Latitude", .kind = NUMBER, .pad = DECIMAL,
        .hint = "Degrees, -85 to 85: north positive, south negative"},
@@ -66,11 +83,11 @@ inline const std::vector<Row> &rows() {
         {"25", "25 NM"}, {"30", "30 NM"}, {"40", "40 NM"}, {"50", "50 NM"}, {"60", "60 NM"}, {"80", "80 NM"},
         {"100", "100 NM"}, {"150", "150 NM"}, {"200", "200 NM"}, {"250", "250 NM"}, {"500", "500 NM"},
         {"1000", "1000 NM"}, {"2000", "2000 NM"}, {"3000", "3000 NM"}, {"5000", "5000 NM"}},
-       ALL, WHOLE, " NM", "Nautical miles to the nearer edge, 1 to 5000; planes come from 250 NM around at most"},
+       ALL, WHOLE, " NM", "Nautical miles to the nearer edge, 1 to 5000; aircraft come from 250 NM around at most"},
       {.key = "weather_station", .name = "Weather station", .kind = TEXT, .pad = WORDS,
        .hint = "A METAR station (KJFK) for the weather page, or none for the nearest to the place", .most = 4},
 
-      // Map: the map under the planes, and how it looks.
+      // Map: the map under the aircraft, and how it looks.
       {"map", "Map", TEXT,
        {{"radar", "Radar"}, {"streets", "Streets"}, {"osm", "OSM"}, {"satellite", "Satellite"}, {"topo", "Topo"},
         {"sectional", "Sectional"}, {"ifr_low", "IFR low"}, {"ifr_high", "IFR high"}, {"custom", "Custom"}}},
@@ -95,19 +112,19 @@ inline const std::vector<Row> &rows() {
       {"radar_overlay", "Weather radar", FLAG, {}, TILE_MAPS},
       {.key = "radar_loop", .name = "Radar loop", .kind = FLAG, .maps = TILE_MAPS, .needs = {"radar_overlay"}},
 
-      // Aircraft: how each plane is drawn.
-      {"marker", "Marker", TEXT, {{"type", "By type"}, {"plane", "Plane"}, {"arrow", "Arrow"}, {"dot", "Dot"}}},
+      // Aircraft: how each aircraft is drawn.
+      {"marker", "Marker", TEXT, {{"type", "By type"}, {"plane", "Airplane"}, {"arrow", "Arrow"}, {"dot", "Dot"}}},
       {"label", "Labels", TEXT,
        {{"auto", "Auto"}, {"none", "None"}, {"callsign", "Callsign"}, {"altitude", "Altitude"}, {"full", "Full"},
         {"scope", "Scope"}}},
       {"by_altitude", "Color by altitude", FLAG, {}},
       {"track_s", "Tracks", NUMBER, {{"0", "Off"}, {"30", "30 s"}, {"60", "1 min"}, {"120", "2 min"}, {"300", "5 min"}},
-       ALL, WHOLE, " s", "Seconds of track behind each plane, 0 to 300"},
+       ALL, WHOLE, " s", "Seconds of track behind each aircraft, 0 to 300"},
       {"glide", "Smooth motion", FLAG, {}},
       {"photos", "Photos", FLAG, {}},
 
-      // Which aircraft: the planes shown, and the ones always shown.
-      {"most", "Most planes", NUMBER,
+      // Which aircraft: the aircraft shown, and the ones always shown.
+      {"most", "Most aircraft", NUMBER,
        {{"5", "5"}, {"10", "10"}, {"15", "15"}, {"20", "20"}, {"30", "30"}, {"40", "40"}, {"60", "60"}},
        ALL, WHOLE, "", "1 to 60"},
       {.key = "alt_min", .name = "Lowest", .kind = NUMBER, .pad = WHOLE, .unit = " ft",
@@ -120,7 +137,7 @@ inline const std::vector<Row> &rows() {
                "comma between: N12345 red, BAW123 blue",
        .most = 240},
 
-      // Alerts: a plane passing close by, along the top as a watched one is (watched planes and emergencies always).
+      // Alerts: an aircraft passing close by, along the top as a watched one is (watched aircraft and emergencies always).
       {"overhead", "Close by", FLAG, {}},
       {.key = "overhead_nm", .name = "Within", .kind = NUMBER,
        .choices = {{"1", "1 NM"}, {"2", "2 NM"}, {"3", "3 NM"}, {"5", "5 NM"}, {"10", "10 NM"}},
@@ -130,9 +147,9 @@ inline const std::vector<Row> &rows() {
                    {"10000", "10000 ft"}, {"20000", "20000 ft"}},
        .pad = WHOLE, .unit = " ft", .hint = "Feet, 500 to 60000", .needs = {"overhead"}},
 
-      // Follow a plane: one plane, wherever it flies.
-      {.key = "follow", .name = "Plane", .kind = TEXT, .pad = WORDS,
-       .hint = "A plane to follow anywhere: its registration (N12345, G-EUPT), callsign (BAW286) or flight number "
+      // Follow an aircraft: one aircraft, wherever it flies.
+      {.key = "follow", .name = "Aircraft", .kind = TEXT, .pad = WORDS,
+       .hint = "An aircraft to follow anywhere: its registration (N12345, G-EUPT), callsign (BAW286) or flight number "
                "(BA 286). Empty to stop",
        .most = 12},
       {.key = "follow_label", .name = "Its label", .kind = TEXT,
@@ -143,10 +160,10 @@ inline const std::vector<Row> &rows() {
        .choices = {{"0", "Whole flight"}, {"15", "15 min"}, {"30", "30 min"}, {"60", "1 hour"}, {"120", "2 hours"},
                    {"240", "4 hours"}, {"480", "8 hours"}},
        .pad = WHOLE, .unit = " min",
-       .hint = "Minutes of the followed plane's track, up to 1440; 0 for its whole flight",
+       .hint = "Minutes of the followed aircraft's track, up to 1440; 0 for its whole flight",
        .needs = {"follow"}},
 
-      // Source: where the planes come from.
+      // Source: where the aircraft come from.
       {"feed", "Source", TEXT,
        {{"adsb_fi", "adsb.fi"}, {"adsb_lol", "adsb.lol"}, {"receiver", "Network receiver"}, {"radio", "USB radio"}}},
       {"fallback", "Fall back", FLAG, {}},
@@ -154,6 +171,8 @@ inline const std::vector<Row> &rows() {
        .hint = "A receiver's aircraft.json: http://receiver.local/tar1090/data/aircraft.json", .most = 160},
       {"refresh_s", "Refresh", NUMBER, {{"5", "5 s"}, {"10", "10 s"}, {"15", "15 s"}, {"30", "30 s"}, {"60", "1 min"}},
        ALL, WHOLE, " s", "Seconds between reports, 3 to 300"},
+      // The radio's tuner, on a Skyscope with one: its page (radiopage.cpp) shows what each gain hears.
+      {.key = "radio_gain", .name = "Radio gain", .kind = NUMBER, .choices = gain_choices(), .radio = true},
 
       // Screen: the glass itself, and its clock.
       {"brightness", "Brightness", NUMBER,
@@ -170,8 +189,8 @@ inline const std::vector<Row> &rows() {
       {.key = "bed_wake", .name = "On again", .kind = FLAG, .needs = {"bedtime"}},
       {.key = "bed_on", .name = "On at", .kind = TEXT, .pad = CLOCK, .hint = "The time of day, 07:00",
        .needs = {"bedtime", "bed_wake"}},
-      // With the screen off: the planes still asked for, and the alerts that turn it on or keep it on.
-      {"sleep_poll", "Planes while off", FLAG, {}},
+      // With the screen off: the aircraft still asked for, and the alerts that turn it on or keep it on.
+      {"sleep_poll", "Aircraft while off", FLAG, {}},
       {.key = "sleep_refresh_s", .name = "Refresh while off", .kind = NUMBER,
        .choices = {{"30", "30 s"}, {"60", "1 min"}, {"120", "2 min"}, {"300", "5 min"}, {"600", "10 min"}},
        .pad = WHOLE, .unit = " s",
@@ -191,20 +210,20 @@ inline const std::vector<Row> &rows() {
         {"NZST-12NZDT,M9.5.0,M4.1.0/3", "New Zealand"}},
        ALL, WORDS, "", "Another zone as a POSIX TZ string: CET-1CEST,M3.5.0,M10.5.0/3"},
       {"metric", "Units", FLAG, {}},
-      // Another way up restarts the screen when the menu is saved.
+      // Another way up restarts the Skyscope when the menu is saved.
       {"rotation", "Rotation", NUMBER,
        {{"0", "0\xC2\xB0"}, {"90", "90\xC2\xB0"}, {"180", "180\xC2\xB0"}, {"270", "270\xC2\xB0"}}},
 
-      // Sound: the speaker, on a screen that has one.
+      // Sound: the speaker, on a Skyscope that has one.
       {.key = "volume", .name = "Volume", .kind = NUMBER,
        .choices = {{"0", "Off"}, {"10", "10%"}, {"20", "20%"}, {"30", "30%"}, {"40", "40%"}, {"50", "50%"},
                    {"60", "60%"}, {"70", "70%"}, {"80", "80%"}, {"90", "90%"}, {"100", "100%"}},
        .pad = WHOLE, .unit = "%", .hint = "Percent, 0 (silent) to 100", .speaker = true},
-      {.key = "sound_watched", .name = "Watched planes", .kind = FLAG, .speaker = true},
+      {.key = "sound_watched", .name = "Watched aircraft", .kind = FLAG, .speaker = true},
       {.key = "sound_emergency", .name = "Emergencies", .kind = FLAG, .speaker = true},
       {.key = "sound_overhead", .name = "Close by", .kind = FLAG, .speaker = true},
       {.key = "clicks", .name = "Clicks", .kind = FLAG, .speaker = true},
-      // Bedtime's own switch is the Screen's: these show whether or not it is on.
+      // Bedtime's own switch is the Skyscope's: these show whether or not it is on.
       {.key = "quiet_bedtime", .name = "Quiet at bedtime", .kind = FLAG, .speaker = true},
       {.key = "distress_always", .name = "Hijack and distress", .kind = FLAG, .needs = {"quiet_bedtime"},
        .speaker = true},
@@ -227,7 +246,7 @@ inline const std::vector<Group> &groups() {
   static const std::vector<Group> table = {
       {"place", "Place"},           {"map", "Map"},                {"rings", "Over the map"},
       {"marker", "Aircraft"},       {"most", "Which aircraft"},    {"overhead", "Alerts"},
-      {"follow", "Follow a plane"}, {"feed", "Source"},            {"brightness", "Screen"},
+      {"follow", "Follow an aircraft"}, {"feed", "Source"},            {"brightness", "Screen"},
       {"volume", "Sound"},          {"password", "Network"}};
   return table;
 }
@@ -254,11 +273,13 @@ inline size_t most_typed(const Row &row) {
   return row.pad == keyboard::CLOCK ? 5 : row.pad == keyboard::WORDS ? 60 : 12;
 }
 
-// Whether a row shows for `s`: it applies to the map and to this screen (the sound only with a speaker), the flags it
-// needs are on and the words it needs are set (the followed plane's label and track only while a plane is followed).
+// Whether a row shows for `s`: it applies to the map and to this Skyscope (the sound only with a speaker, the gain
+// only with a radio), the flags it needs are on and the words it needs are set (the followed aircraft's label and
+// track only while an aircraft is followed).
 inline bool applies(const Row &row, const Settings &s) {
   if (!(row.maps & bit(s.map))) return false;
   if (row.speaker && !speaker_fitted) return false;
+  if (row.radio && !radio_fitted) return false;
   if (row.needs.empty()) return true;
   JsonDocument doc;
   to_json(s, doc.to<JsonObject>());
@@ -320,7 +341,7 @@ inline std::string shown(const Row &row, const Settings &s) {
 }
 
 // `s` with `row` one step on (`step` 1) or back (-1). Words go around; numbers stop at their ends, and a number between
-// two choices steps to the next one its way. The source skips a receiver where none is set, and the radio on a screen
+// two choices steps to the next one its way. The source skips a receiver where none is set, and the radio on a Skyscope
 // without one. False when nothing changes or the settings refuse it.
 inline bool stepped(const Row &row, Settings &s, int step) {
   if (!steps(row)) return false;

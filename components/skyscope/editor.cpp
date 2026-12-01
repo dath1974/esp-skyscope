@@ -3,10 +3,10 @@
 // - The keyboard (keyboard.h) types a row's value, which the settings check when Done is pressed: the row's hint shows
 //   under the text, in the error color when they refuse it. It also types a place to find, which the worker looks for
 //   (places.h) and a list then offers, and a Wi-Fi network's name and password.
-// - The list offers the places a search found, or the Wi-Fi networks: first those the screen knows, first choice first
-//   (networks.h), each with keys to move it up or down and to forget it, then the others in reach. While the screen is
+// - The list offers the places a search found, or the Wi-Fi networks: first those the Skyscope knows, first choice first
+//   (networks.h), each with keys to move it up or down and to forget it, then the others in reach. While the Skyscope is
 //   on a network it scans for them itself; while it is not, ESPHome scans as it looks for one, and each of its scans
-//   comes here too. Joining a network keeps the menu's changes, makes it the first choice and restarts the screen to
+//   comes here too. Joining a network keeps the menu's changes, makes it the first choice and restarts the Skyscope to
 //   join it: ESPHome changes networks only when it loses the one it is on. If it cannot join, it tries the others it
 //   knows, and opens the setup network after a minute without any, as at the first start.
 #include "skyscope.h"
@@ -33,7 +33,7 @@ using namespace widgets;
 namespace {
 constexpr uint32_t SCAN_MS = 10000;  // a scan unanswered for this long is waited for no more
 constexpr int PICK_OTHER = -1;       // the networks' last item: one typed by its name
-constexpr int PICK_KNOWN = 1000;     // a network the screen knows: PICK_KNOWN + its place in the list
+constexpr int PICK_KNOWN = 1000;     // a network the Skyscope knows: PICK_KNOWN + its place in the list
 constexpr int KNOWN_KEYS = 2000;     // its keys: KNOWN_KEYS + its place * 3 + one of these
 enum { KEY_UP, KEY_DOWN, KEY_FORGET };
 constexpr uint32_t FORGET_MS = 6000;  // Forget's second tap, within this
@@ -142,7 +142,7 @@ void Skyscope::open_editor_(Typing what, const std::string &title, const std::st
   lv_obj_set_style_bg_opa(editor_cursor_, LV_OPA_COVER, 0);
 
   // What the value may be (or why it was refused); for a password a key to show it, for the place one to find where
-  // the screen is.
+  // the Skyscope is.
   lv_obj_t *under = plain(editor_);
   lv_obj_set_size(under, lv_pct(100), LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(under, LV_FLEX_FLOW_ROW);
@@ -254,7 +254,7 @@ void Skyscope::editor_done_() {
       const auto &rows = menu::rows();
       if (typing_row_ < 0 || typing_row_ >= (int) rows.size()) return;
       if (!menu::typed_in(rows[typing_row_], menu_settings_, text)) {
-        editor_error_ = "The screen cannot take that. " + editor_hint_text_;
+        editor_error_ = "The Skyscope cannot take that. " + editor_hint_text_;
         refresh_editor_();
         return;
       }
@@ -277,7 +277,7 @@ void Skyscope::editor_done_() {
       network_name_ = text;
       this->defer([this]() {
         open_editor_(TYPING_PASSWORD, "Password", "", keyboard::WORDS, 64,
-                     "For \"" + network_name_ + "\", none for an open network. The screen restarts to join it.");
+                     "For \"" + network_name_ + "\", none for an open network. The Skyscope restarts to join it.");
       });
       return;
     case TYPING_PASSWORD:
@@ -296,7 +296,7 @@ void Skyscope::editor_done_() {
       const std::string t = keyboard::trimmed(text);
       const bool ok = typing_ == TYPING_CHANNEL ? colorpick::channel_typed(t, v) : colorpick::color_typed(t, color);
       if (!ok || !color_page_) {
-        editor_error_ = "The screen cannot take that. " + editor_hint_text_;
+        editor_error_ = "The Skyscope cannot take that. " + editor_hint_text_;
         refresh_editor_();
         return;
       }
@@ -311,7 +311,7 @@ void Skyscope::editor_done_() {
 }
 
 void Skyscope::search_place_(const std::string &q) {
-  // Nothing typed asks where the screen is (worker.cpp): its radio's planes, its internet address.
+  // Nothing typed asks where the Skyscope is (worker.cpp): its radio's aircraft, its internet address.
   {
     std::lock_guard<std::mutex> guard(lock_);
     shared_.search = q;
@@ -430,7 +430,7 @@ void Skyscope::fill_picker_() {
     lv_obj_t *h = widgets::text(picker_list_, ui::fonts.small, c.accent, words);
     lv_obj_set_style_pad_left(h, ui::mm(1), 0);
   };
-  // The networks the screen knows, first choice first, each with its keys: up, down, and Forget (a second tap).
+  // The networks the Skyscope knows, first choice first, each with its keys: up, down, and Forget (a second tap).
   const sky::wifi_list::List known = known_networks_ ? known_networks_->list() : sky::wifi_list::List{};
   if (!known.networks.empty()) heading("Known, first choice first");
   const bool armed = forget_armed_until_ && (int32_t) (millis() - forget_armed_until_) < 0;
@@ -528,7 +528,7 @@ void Skyscope::refresh_picker_() {
         }
       }
       if (!searching_) fill_picker_();
-      else set_label(picker_line_, q.empty() ? "Looking for where the screen is..." : "Looking for \"" + q + "\"...");
+      else set_label(picker_line_, q.empty() ? "Looking for where the Skyscope is..." : "Looking for \"" + q + "\"...");
     }
     if (!searching_)
       set_label(picker_line_, !found_error_.empty() ? found_error_ : found_.empty() ? "Nothing found" : "Pick one:");
@@ -587,7 +587,7 @@ void Skyscope::picker_pick_(int index) {
     return;
   }
   if (index >= PICK_KNOWN && known_networks_) {
-    // A network the screen knows: its password as kept, to join it now.
+    // A network the Skyscope knows: its password as kept, to join it now.
     const sky::wifi_list::List known = known_networks_->list();
     const size_t i = index - PICK_KNOWN;
     if (i >= known.networks.size()) return;
@@ -595,7 +595,7 @@ void Skyscope::picker_pick_(int index) {
     const std::string password = known.networks[i].password;
     this->defer([this, password]() {
       open_editor_(TYPING_PASSWORD, "Password", password, keyboard::WORDS, 64,
-                   "Kept for \"" + network_name_ + "\". The screen restarts to join it.");
+                   "Kept for \"" + network_name_ + "\". The Skyscope restarts to join it.");
     });
     return;
   }
@@ -605,7 +605,7 @@ void Skyscope::picker_pick_(int index) {
   this->defer([this, secured]() {
     open_editor_(TYPING_PASSWORD, "Password", "", keyboard::WORDS, 64,
                  "For \"" + network_name_ + "\"" + (secured ? "" : ", an open network: none") +
-                     ". The screen restarts to join it.");
+                     ". The Skyscope restarts to join it.");
   });
 }
 

@@ -1,39 +1,39 @@
 #!/usr/bin/env python3
-"""A stand-in for an ADS-B receiver (readsb's aircraft.json) and for the update server, for tests on a real screen:
+"""A stand-in for an ADS-B receiver (readsb's aircraft.json) and for the update server, for tests on a real Skyscope:
 aircraft that are known, where they are known to be, a release to offer, and the failures each can have, on demand.
 
     tests/mock_feed.py [--port 8095] [--lat 40.6413 --lon -73.7781] [--scenario fixed]
 
-Point the screen at it (settings: feed "receiver", receiver_url http://<this machine>:8095/data/aircraft.json). Its
-replies say `"simulated": true`, and the screen credits their planes as "simulated", not "receiver".
+Point the Skyscope at it (settings: feed "receiver", receiver_url http://<this machine>:8095/data/aircraft.json). Its
+replies say `"simulated": true`, and the Skyscope credits their aircraft as "simulated", not "receiver".
 tests/device_test.py --mock starts one of its own, in the same process. By hand, it takes:
 
     GET  /data/aircraft.json      the aircraft (any path ending in aircraft.json, and /v2/<lat>/<lon>/<dist>)
     GET  /control                 what it serves, and every request it has had
     POST /control                 {"scenario": ..., "fault": ..., "times": n, "lat": ..., "lon": ...,
                                    "firmware": {"version": ..., "fault": ..., "times": n, "image": "<a file>"}}
-    GET  /firmware/manifest.json  a release, as tools/release_site.py writes it (the screen asks it with the test
+    GET  /firmware/manifest.json  a release, as tools/release_site.py writes it (the Skyscope asks it with the test
                                   API's {"source": url} on /api/firmware)
     GET  /firmware/<name>.ota.bin its firmware
     GET  /tiles/<z>/<x>/<y>.png   a map tile (a custom map's {z}/{x}/{y}): a plain checkered square, each its own color
-    GET  /<server>/<path>         a public service, for a screen that sends it every request (tests/mock_services.py);
+    GET  /<server>/<path>         a public service, for a Skyscope that sends it every request (tests/mock_services.py);
                                   the project's releases (<x>.github.io) are the release above
 
-Scenarios: "fixed" (a few planes with every kind of field, at known places), "busy" (600 planes with long names),
-"crowd" (4500 planes, 600 KB: as much as a screen takes), "moving" (one plane flying east at 480 kt), "circling" (80
-planes of every kind flying circles out to 80 NM, so each turns through every heading, a few changing for others every
-minute: a long run's sky, for the soak), "watched" and "squawk" (a plane never seen before at each start of the
+Scenarios: "fixed" (a few aircraft with every kind of field, at known places), "busy" (600 aircraft with long names),
+"crowd" (4500 aircraft, 600 KB: as much as a Skyscope takes), "moving" (one aircraft flying east at 480 kt), "circling" (80
+aircraft of every kind flying circles out to 80 NM, so each turns through every heading, a few changing for others every
+minute: a long run's sky, for the soak), "watched" and "squawk" (an aircraft never seen before at each start of the
 scenario, so it raises an alert anew: N99SLP, to be watched, or a 7700; and one that raises none), "odd"
 (what a receiver should not send but may: wrong types, nulls, duplicates, words past their length in UTF-8, places off
-the earth, entries that are no plane), "empty". Faults, for the next `times` requests (0: until changed): "429"
+the earth, entries that are no aircraft), "empty". Faults, for the next `times` requests (0: until changed): "429"
 (Retry-After), "429-reset" (x-ratelimit-reset), "403" (refused, saying nothing more), "paced" (a good answer with
-x-ratelimit-limit 1;w=20), "500", "404", "slow" (15 s before answering, past the screen's 12 s), "truncated" (stops half-way through the body
+x-ratelimit-limit 1;w=20), "500", "404", "slow" (15 s before answering, past the Skyscope's 12 s), "truncated" (stops half-way through the body
 it announced), "bad-json", "huge" (a body of 1 MB), "close" (the connection closed without an answer), "no-list"
 ({"msg": ...} and no aircraft), "html" (a web page where the JSON should be, as a captive portal sends), "blank" (200
 and no body). And answers that are good but sent another way: "chunked" (no length, in chunks, as nginx sends),
 "redirect" (302 to where the list is).
 
-The release's firmware is a stand-in unless an image is given: an image's first byte and then noise, so a screen takes
+The release's firmware is a stand-in unless an image is given: an image's first byte and then noise, so a Skyscope takes
 it in to the end and refuses it there, keeping its own. Its faults, for the next `times` manifests or images: "500"
 (the manifest), "bad-json", "no-build" (none for this chip), "no-ota" (a build without its download); "bin-404",
 "bin-md5" (a digest that is not the image's), "bin-truncated" (cut off half-way), "bin-close" (no answer at all).
@@ -59,7 +59,7 @@ def offset(lat: float, lon: float, north_nm: float, east_nm: float):
     return lat + north_nm / NM_PER_DEGREE, lon + east_nm / (NM_PER_DEGREE * math.cos(math.radians(lat)))
 
 
-# The fixed scenario's planes: where they are from the middle (nautical miles north, east) and what they say.
+# The fixed scenario's aircraft: where they are from the middle (nautical miles north, east) and what they say.
 FIXED = [
     ("a00001", 5, 0, {"flight": "NORTH5  ", "r": "N10001", "t": "B738", "alt_baro": 10000, "gs": 300, "track": 90,
                       "baro_rate": 1500, "squawk": "1200", "category": "A3"}),
@@ -72,7 +72,7 @@ FIXED = [
     ("a00006", 7, -7, {"flight": "HIGH41  ", "r": "N10006", "t": "GLF6", "alt_baro": 41000, "gs": 510, "track": 135}),
     ("a00007", -3, 6, {"flight": "NOALT   ", "r": "N10007"}),
     ("a00008", 4, 4, {"flight": "WATCH1  ", "r": "N12345", "t": "PC12", "alt_baro": 15000, "gs": 260, "track": 300}),
-    # One of each kind the screen draws (shapes.h), known by its type, its class or its description.
+    # One of each kind the Skyscope draws (shapes.h), known by its type, its class or its description.
     ("a00020", -6, -3, {"flight": "HELI1", "t": "EC35", "alt_baro": 1500, "gs": 110, "track": 200}),
     ("a00021", -4, -8, {"flight": "HELI2", "category": "A7", "alt_baro": 900, "gs": 90, "track": 20}),
     ("a00022", -9, -6, {"flight": "QUAD1", "t": "B744", "category": "A5", "alt_baro": 33000, "gs": 480, "track": 60}),
@@ -86,24 +86,24 @@ FIXED = [
                       "track": 120}),
     ("a00029", 1, -1, {"flight": "VEH1", "category": "C2", "alt_baro": "ground", "gs": 15, "track": 90}),
 ]
-# What each fixed plane is drawn as, by type.
+# What each fixed aircraft is drawn as, by type.
 KINDS = {"a00001": "airliner", "a00002": "airliner", "a00003": "light", "a00004": "heavy", "a00005": "airliner",
          "a00006": "jet", "a00007": "airliner", "a00008": "turboprop", "a00020": "helicopter", "a00021": "helicopter",
          "a00022": "quad", "a00023": "glider", "a00024": "balloon", "a00025": "drone", "a00026": "drone",
          "a00027": "fast", "a00028": "airship", "a00029": "vehicle"}
-# The circling scenario's planes, by turns: what makes each kind (shapes.h) and how fast it flies.
+# The circling scenario's aircraft, by turns: what makes each kind (shapes.h) and how fast it flies.
 CIRCLING = [({"t": "B738"}, 300), ({"t": "B77W"}, 420), ({"t": "B744"}, 450), ({"t": "GLF6"}, 400), ({"t": "PC12"}, 250),
             ({"t": "C172"}, 110), ({"t": "EC35"}, 120), ({"t": "F16"}, 480), ({"category": "B1"}, 60),
             ({"category": "B2"}, 20), ({"category": "B2", "desc": "GOODYEAR AIRSHIP"}, 35), ({"category": "B6"}, 40)]
 
 
 def circling(lat: float, lon: float, seconds: float):
-    """80 planes flying circles around the middle, at `seconds` since the scenario began."""
+    """80 aircraft flying circles around the middle, at `seconds` since the scenario began."""
     planes = []
     for i in range(80):
         fields, gs = CIRCLING[i % len(CIRCLING)]
         radius = 2 + (i % 20) * (i // 20 + 1)  # 2 to 78 NM
-        # Every minute one plane in twenty is another, so the screen lets go of planes and their tracks as it runs.
+        # Every minute one aircraft in twenty is another, so the Skyscope lets go of aircraft and their tracks as it runs.
         generation = int((seconds + i * 3) // 60) if i % 20 == 0 else 0
         sense = 1 if i % 2 else -1  # half of them each way around
         angle = math.radians(i * 47) + sense * gs / 3600 * seconds / radius
@@ -115,11 +115,11 @@ def circling(lat: float, lon: float, seconds: float):
     return planes
 
 
-# The odd scenario: (what the entry is, whether it is a plane to keep). Positions from the middle, in NM, as FIXED.
+# The odd scenario: (what the entry is, whether it is an aircraft to keep). Positions from the middle, in NM, as FIXED.
 ODD = [
     ({"hex": "A0000B", "flight": "UPPER1", "lat": (1, 1), "alt_baro": 5000}, "a0000b"),  # hex in capitals
     ({"hex": "a0000c", "flight": "DUP1", "lat": (-1, -1), "alt_baro": 6000}, "a0000c"),
-    ({"hex": "a0000c", "flight": "DUP1", "lat": (-1, -1.1), "alt_baro": 6000}, None),  # the same plane twice
+    ({"hex": "a0000c", "flight": "DUP1", "lat": (-1, -1.1), "alt_baro": 6000}, None),  # the same aircraft twice
     ({"hex": "a0000d", "flight": "ÄÖÜ✈ÅÉÎ漢字Ω", "r": "Ñ-ÉÇÃ", "t": "ÆØ", "desc": "Ü" * 30, "ownOp": "✈" * 30,
       "lat": (-6, 6), "alt_baro": 7000}, "a0000d"),  # UTF-8 cut at a byte count; apart, for a finger
     ({"hex": "a0000e", "flight": "X" * 80, "lat": (-2, 2), "alt_baro": -1500, "gs": 9999, "track": 725.5,
@@ -134,7 +134,7 @@ ODD = [
     ({"hex": "a00013", "lat": (1.5, 0), "seen_pos": "recent"}, "a00013"),
     ({"hex": "a00014", "lat": (0, 1.5), "track": -90, "true_heading": 45, "geom_rate": 500}, "a00014"),
 ]
-ODD_JUNK = [7, "plane", None, [], True]  # entries in the list that are no plane at all
+ODD_JUNK = [7, "plane", None, [], True]  # entries in the list that are no aircraft at all
 
 # In the reply but never to be shown: no position, and a position too old.
 UNSHOWABLE = [
@@ -205,8 +205,8 @@ class Feed:
         if self.scenario == "circling":
             return circling(self.lat, self.lon, now - self.started)
         if self.scenario in ("watched", "squawk"):
-            # A plane never seen before at each start of the scenario (its own address), so it raises its alert anew:
-            # N99SLP for "watched" (a test watches it), a 7700 for "squawk"; and one plane that raises none.
+            # An aircraft never seen before at each start of the scenario (its own address), so it raises its alert anew:
+            # N99SLP for "watched" (a test watches it), a 7700 for "squawk"; and one aircraft that raises none.
             fresh = f"f{int(self.started * 10) % 0xFFFFF:05x}"
             lat, lon = offset(self.lat, self.lon, 3, 0)
             if self.scenario == "watched":
@@ -240,8 +240,8 @@ class Feed:
             return fault
 
 
-# Every board's chip, as tools/release_site.py names them: the release is offered to a screen of either (a firmware
-# given with --install is for one of them, and a screen of the other refuses it).
+# Every board's chip, as tools/release_site.py names them: the release is offered to a Skyscope of either (a firmware
+# given with --install is for one of them, and a Skyscope of the other refuses it).
 CHIPS = ("ESP32-S3", "ESP32-P4")
 STAND_IN = bytes([0xE9]) + bytes((i * 7919 + 13) % 251 for i in range(256 * 1024 - 1))
 
@@ -295,7 +295,7 @@ class Firmware:
 
 def handler_for(feed: Feed, firmware: Firmware):
     class Handler(http.server.BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.1"  # keep-alive, as the screen's client uses it
+        protocol_version = "HTTP/1.1"  # keep-alive, as the Skyscope's client uses it
 
         def log_message(self, *args):
             pass
@@ -331,7 +331,7 @@ def handler_for(feed: Feed, firmware: Firmware):
                 self.end_headers()
                 self.wfile.write(body)
                 return
-            # Its own update server, and the project's releases for a screen that sends every request here.
+            # Its own update server, and the project's releases for a Skyscope that sends every request here.
             if self.path.startswith("/firmware/") or self.path.split("/")[1].endswith(".github.io"):
                 self.firmware()
                 return
@@ -356,7 +356,7 @@ def handler_for(feed: Feed, firmware: Firmware):
                 self.answer(404, b'{"msg":"not here"}', what="404")
                 return
             fault = feed.take_fault()
-            # Made-up planes, said so: the screen credits them as "simulated", never as a real receiver's.
+            # Made-up aircraft, said so: the Skyscope credits them as "simulated", never as a real receiver's.
             reply = {"now": time.time(), "messages": 1000, "simulated": True, "aircraft": feed.aircraft()}
             body = json.dumps(reply).encode()
             if fault == "429":
@@ -504,9 +504,9 @@ class Server:
     def __init__(self, port=8095, **feed):
         self.feed = Feed(**feed)
         self.firmware = Firmware()
-        # Room for every connection a screen opens at once (a map's tiles come several together): Python's default
+        # Room for every connection a Skyscope opens at once (a map's tiles come several together): Python's default
         # queue of 5 overflows, and the connections it drops come late or not at all.
-        # A connection the screen closes (an idle one let go, a download given up) is no error of the mock's.
+        # A connection the Skyscope closes (an idle one let go, a download given up) is no error of the mock's.
         def handle_error(server, request, client_address):
             import sys
             if not isinstance(sys.exc_info()[1], (ConnectionResetError, BrokenPipeError, TimeoutError)):

@@ -1,8 +1,8 @@
 #pragma once
-// The Wi-Fi networks the screen knows, first choice first, so it can be moved between places and join whichever is in
+// The Wi-Fi networks the Skyscope knows, first choice first, so it can be moved between places and join whichever is in
 // reach (networks.cpp hands them to ESPHome, which picks the best match of a scan by their order, then by signal).
 // ESPHome itself keeps one network, the one its setup page or Improv was last given; that one joins the list as its
-// first choice when it is new. There is always at least one network, and passwords never leave the screen.
+// first choice when it is new. There is always at least one network, and passwords never leave the Skyscope.
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -43,7 +43,7 @@ struct List {
     std::swap(networks[i], networks[(size_t) to]);
     return true;
   }
-  // Never the last: a screen with no network would have no way back but its setup network.
+  // Never the last: a Skyscope with no network would have no way back but its setup network.
   bool forget(size_t i) {
     if (i >= networks.size() || networks.size() <= 1) return false;
     networks.erase(networks.begin() + i);

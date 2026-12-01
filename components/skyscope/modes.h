@@ -86,7 +86,7 @@ struct Message {
   int df = 0;
   uint32_t address = 0;   // the sender's ICAO address
   // Its address came out of the parity (DF0, 4, 5, 16, 20, 21), which any noise can do: such a message counts only for
-  // a plane heard by its own address lately (adsb.h Tracker::known).
+  // an aircraft heard by its own address lately (adsb.h Tracker::known).
   bool overlaid = false;
   bool mended = false;    // one bit was wrong and has been put right
   uint16_t signal = 0;    // the preamble's pulses, in the units of Powers
@@ -237,7 +237,7 @@ class Demodulator {
         m.address = address_field(m.data);
         return true;
       default:
-        // The parity carries the sender's address: whether that is a plane heard lately is for the caller.
+        // The parity carries the sender's address: whether that is an aircraft heard lately is for the caller.
         m.address = r;
         m.overlaid = true;
         return true;

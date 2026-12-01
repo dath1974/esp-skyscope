@@ -1,6 +1,6 @@
-# Using the screen
+# Using the Skyscope
 
-What the screen shows and how to work it from the glass. Every setting here is also on the screen's web page. Back to
+What the Skyscope shows and how to work it from the glass. Every setting here is also on the Skyscope's web page. Back to
 the [README](../README.md).
 
 - [Maps](#maps)
@@ -10,19 +10,20 @@ the [README](../README.md).
 - [The menu](#the-menu)
 - [Zoom and pan](#zoom-and-pan)
 - [Changing the map with a swipe](#changing-the-map-with-a-swipe)
-- [Following a plane](#following-a-plane)
+- [Following an aircraft](#following-an-aircraft)
 - [Aviation weather](#aviation-weather)
 - [Alerts and the day's tally](#alerts-and-the-days-tally)
+- [The radio's page](#the-radios-page)
 - [Sound](#sound)
 - [Home Assistant](#home-assistant)
 - [The map card](#the-map-card)
 
 ## Maps
 
-- **Radar**: a scope drawn on the screen itself, nothing downloaded, with its glow, bearing lines, range rings and a
-  beam that paints the planes as it passes, in a phosphor of your choice: green, amber, blue, white, red, violet, or
+- **Radar**: a scope drawn on the Skyscope itself, nothing downloaded, with its glow, bearing lines, range rings and a
+  beam that paints the aircraft as it passes, in a phosphor of your choice: green, amber, blue, white, red, violet, or
   any color at all (the color picker in the menu or on the web page). The scope overlay can be switched off, leaving
-  the planes and the airspace alone on the dark ground, like a controller's bare map.
+  the aircraft and the airspace alone on the dark ground, like a controller's bare map.
 - **Streets** (Esri's gray maps), **OpenStreetMap**, **satellite** (Esri), the **USGS topographic** map, and the FAA's
   **VFR sectional**, **IFR low** and **IFR high** charts.
 - **Custom**: any 256-pixel PNG or JPEG tile server of your own, typed as **Tile server**, which shows once Custom is
@@ -31,7 +32,7 @@ the [README](../README.md).
 One **appearance** switch makes every map dark or light. A map without a dark version of its own is darkened in a way
 made for it: the IFR charts swap their paper and ink and keep their colors, the sectional is dimmed, and topo and
 OpenStreetMap are inverted with their hues kept. Place names can go over the streets and the satellite map, and range
-rings and a compass rose over any map. A new screen starts on the light streets map.
+rings and a compass rose over any map. A new Skyscope starts on the light streets map.
 
 **Airspace** (optional, United States only): the FAA's Class B, C and D outlines and runways, with dashed centerlines
 10 NM out from the long runways of towered airports. On the radar they are drawn in the phosphor, over a map in the
@@ -40,44 +41,44 @@ does not publish.
 
 ## Aircraft
 
-Planes come from adsb.fi or adsb.lol, a receiver on your network (**Network receiver**: its `aircraft.json`, by the
-address you give it), or on the P4 board the screen's own radio, an RTL-SDR stick in its USB port (**USB radio**;
-[docs/hardware.md](hardware.md#the-screens-own-radio-esp32-p4)). If the chosen source is unavailable the screen can
+Aircraft come from adsb.fi or adsb.lol, a receiver on your network (**Network receiver**: its `aircraft.json`, by the
+address you give it), or on the P4 board the Skyscope's own radio, an RTL-SDR stick in its USB port (**USB radio**;
+[docs/hardware.md](hardware.md#the-skyscopes-own-radio-esp32-p4)). If the chosen source is unavailable the Skyscope can
 fall back to another. The credit at the bottom of the glass names the source, and the status line says how many
-seconds ago the planes last came in (orange once they are well out of date). A receiver that marks its planes as
-simulated is credited as **simulated**, so made-up planes are never mistaken for real ones.
+seconds ago the aircraft last came in (orange once they are well out of date). A receiver that marks its aircraft as
+simulated is credited as **simulated**, so made-up aircraft are never mistaken for real ones.
 
-- **Markers**: each plane is drawn as what it is (airliner, wide-body, four-engined, business jet, turboprop, light
-  aircraft, helicopter, fast jet, glider, balloon, airship, drone, ground vehicle), or every plane as one plane shape,
-  an arrow or a dot. Planes are colored by altitude.
+- **Markers**: each aircraft is drawn as what it is (airliner, wide-body, four-engined, business jet, turboprop, light
+  aircraft, helicopter, fast jet, glider, balloon, airship, drone, ground vehicle), or every aircraft as one airplane shape,
+  an arrow or a dot. Aircraft are colored by altitude.
 - **Labels**: the callsign, the altitude, or the type and speed as well, or a controller's data block (`Scope`): the
   callsign over the altitude, ground speed in tens of knots and the FAA's wake category, as in `350 43 B`. Altitudes
   are in hundreds of feet, as on a controller's scope (`025`, `350`), with an arrow for a climb or descent of 200 ft a
   minute or more.
-- **Tracks** of the last few seconds, planes gliding smoothly between reports (optional), and the radar beam.
-- **No ID**: a plane the exchange knows only by an address it made up (written `~2ba403` in its data), not by its
-  transponder. In the United States these are mostly TIS-B: a plane without ADS-B that the FAA's radar sees and
+- **Tracks** of the last few seconds, aircraft gliding smoothly between reports (optional), and the radar beam.
+- **No ID**: an aircraft the exchange knows only by an address it made up (written `~2ba403` in its data), not by its
+  transponder. In the United States these are mostly TIS-B: an aircraft without ADS-B that the FAA's radar sees and
   broadcasts by a track number. It sends no callsign, so its card has no photo and no Follow key.
 - **Watched aircraft** (by registration, callsign or ICAO address) always show, in a color of their own.
-- **Filters**: altitude limits, ground traffic on or off, and the most planes shown.
+- **Filters**: altitude limits, ground traffic on or off, and the most aircraft shown.
 
 ## On the glass
 
-- **Tap a plane** for its card: type, registration, altitude with its climb or descent rate, speed, heading,
+- **Tap an aircraft** for its card: type, registration, altitude with its climb or descent rate, speed, heading,
   operator and squawk, and its route where [adsb.lol](https://adsb.lol) knows one (`KJFK to EGLL`, drawn on the map as
-  a great circle). A route is shown only when the plane is where it would be on that route, since a flight number is
+  a great circle). A route is shown only when the aircraft is where it would be on that route, since a flight number is
   sometimes moved to another. Where adsb.lol has none, the route comes from [hexdb.io](https://hexdb.io), in a build
   with `hexdb_routes: true` (the default for now; see the README's data sources). Within 60 NM the card says which
   way to look for it from your place: `NE, 25° up, 8.4 NM`, and for one that will pass within 5 NM in the next half
-  hour, `passes 1.2 NM off in 3 min` (or `overhead in 3 min`). The angle takes the ground at sea level, as the planes'
+  hour, `passes 1.2 NM off in 3 min` (or `overhead in 3 min`). The angle takes the ground at sea level, as the aircraft's
   altitudes are. Its **Follow** key follows it.
 
-  With **Photos** on (the menu's Aircraft group, or the web page), the card also shows the plane's latest photo from
+  With **Photos** on (the menu's Aircraft group, or the web page), the card also shows the aircraft's latest photo from
   [Planespotters.net](https://www.planespotters.net), with its photographer under it and a QR code beside it: scan it
-  with a phone to open the photo's page, full size. That is what Planespotters.net asks of a screen that shows its
+  with a phone to open the photo's page, full size. That is what Planespotters.net asks of a Skyscope that shows its
   photos. The photo is fetched as the card opens and let go when it closes; it is never kept on the map card.
-- **Tap the map** to see the screen's address and range in the status line.
-- **Drag up or down along the right edge** to set the brightness, and on a screen with a speaker
+- **Tap the map** to see the Skyscope's address and range in the status line.
+- **Drag up or down along the right edge** to set the brightness, and on a Skyscope with a speaker
   [along the left edge](#sound) to set the volume.
 - **Long-press the map** for [the menu](#the-menu).
 - **Pinch or drag** to [zoom and pan](#zoom-and-pan).
@@ -85,60 +86,62 @@ simulated is credited as **simulated**, so made-up planes are never mistaken for
   [the weather](#aviation-weather).
 - **Swipe down from the top edge** for [the day's tally](#alerts-and-the-days-tally).
 
-**At the start** the screen shows its emblem, a radar scope whose beam is a propeller, turning to rest over its name
+**At the start** the Skyscope shows its emblem, a radar scope whose beam is a propeller, turning to rest over its name
 and version. On the round 4C the scope's rim is the edge of the glass. It lasts four seconds and holds nothing up:
-the screen joins its network and fetches its map under it. A tap ends it early.
+the Skyscope joins its network and fetches its map under it. A tap ends it early.
 
-**Sleep.** The screen can turn itself off after a while without a touch, and at a bedtime every night, coming back on
-at a set time or at a tap. While it is off it fetches no map, and keeps asking for planes (**Planes while off**, on to
+**Sleep.** The Skyscope can turn itself off after a while without a touch, and at a bedtime every night, coming back on
+at a set time or at a tap. While it is off it fetches no map, and keeps asking for aircraft (**Aircraft while off**, on to
 start with) so that alerts still come and Home Assistant still hears of them: adsb.fi and adsb.lol every **Refresh
-while off** (a minute to start with, and never more often than with the screen on), the screen's radio and a receiver
+while off** (a minute to start with, and never more often than with the screen on), the Skyscope's radio and a receiver
 on your network at their usual pace.
 
-- **Wake for alerts** (off to start with): a watched plane coming into range or a plane squawking an emergency turns
-  the screen on and shows the alert, with its sound on a screen with a speaker. Untouched, it goes dark again some 20
+- **Wake for alerts** (off to start with): a watched aircraft coming into range or an aircraft squawking an emergency turns
+  the screen on and shows the alert, with its sound on a Skyscope with a speaker. Untouched, it goes dark again some 20
   seconds later. At bedtime, with **Quiet at bedtime** on, only a hijack or distress turns it on, and only where
-  **Hijack and distress** lets those sound. Without it the screen stays dark and quiet for every alert.
-- **On for alerts** (off to start with): while a watched plane or an emergency is in range, the screen-off timer and
-  bedtime wait; the screen goes dark once the plane has gone. A screen an alert turned on stays on as long, too.
+  **Hijack and distress** lets those sound. Without it the Skyscope stays dark and quiet for every alert.
+- **On for alerts** (off to start with): while a watched aircraft or an emergency is in range, the screen-off timer and
+  bedtime wait; the screen goes dark once the aircraft has gone. A Skyscope an alert turned on stays on as long, too.
 
-**Rotation** is in the settings (the screen restarts to turn). 0° is the panel's own way up and the cheapest to draw,
+**Rotation** is in the settings (the Skyscope restarts to turn). 0° is the panel's own way up and the cheapest to draw,
 since every other angle turns each frame in software. On the AMOLED 2.41 and the LCD 2.8B, 0° is portrait and 90°
 landscape; on the round 4C, 0° keeps the USB ports at the bottom.
 
 ## The tour
 
-The first time a new screen shows its map, a card comes up over it and goes through what a finger does here, one
-touch at a time: a tap on a plane, a tap on the map, the brightness strip, zoom and pan, a swipe to another map, the
+The first time a new Skyscope shows its map, a card comes up over it and goes through what a finger does here, one
+touch at a time: a tap on an aircraft, a tap on the map, the brightness strip, zoom and pan, a swipe to another map, the
 weather, the day's tally and the menu. Each step waits for its touch, says what it did, and goes on once what it
 opened is put away. Everything works as usual meanwhile, and a finger on the card's words reaches the map under them.
 **Next** goes on without the touch, and **End tour** puts the tour away for good.
 
-To take it again: **Take the tour** in the menu's About group, or **Show the tour on the screen** on the web page. A
-screen that was set up before the tour existed is not shown it unasked.
+To take it again: **Take the tour** in the menu's About group, or **Show the tour on the Skyscope** on the web page. A
+Skyscope that was set up before the tour existed is not shown it unasked.
 
 ## The menu
 
-A long press on the map (or on the setup screen) opens the menu. At its top are two keys for the pages a swipe opens
-too: **Weather** and **Today's planes**. Under them the settings are grouped as on the web page, and rows hide where
+A long press on the map (or on the setup screen) opens the menu. At its top are keys for the pages: **Weather** and
+**Today's aircraft**, which a swipe opens too, and on a Skyscope with a radio, **Radio** ([below](#the-radios-page)).
+Under them the settings are grouped as on the web page, and rows hide where
 they do not apply:
 
-- **Place**: where the screen is, its range, and the station of the weather page.
+- **Place**: where the Skyscope is, its range, and the station of the weather page.
 - **Map**: the map and how it looks. **Over the map**: range rings, airspace and the weather radar.
-- **Aircraft**: how planes are drawn. **Which aircraft**: how many, between which altitudes, and the watched ones.
-- **Alerts**: an alert for a plane passing close by ([below](#alerts-and-the-days-tally)).
-- **Follow a plane**, **Source** (where the planes come from) and **Screen** (brightness, sleep, bedtime, the planes
+- **Aircraft**: how aircraft are drawn. **Which aircraft**: how many, between which altitudes, and the watched ones.
+- **Alerts**: an alert for an aircraft passing close by ([below](#alerts-and-the-days-tally)).
+- **Follow an aircraft**, **Source** (where the aircraft come from, and the radio's gain on a Skyscope with one) and
+  **Screen** (brightness, sleep, bedtime, the aircraft
   and alerts while the screen is off, the time zone, units, rotation).
-- **Sound**, on a screen with a speaker: the volume, which alerts chime, clicks, and bedtime's quiet
+- **Sound**, on a Skyscope with a speaker: the volume, which alerts chime, clicks, and bedtime's quiet
   ([below](#sound)).
 - **Network**: the Wi-Fi network and the web page's password.
 - **Map card**: what the card is, its space and what is on it, and **Look again**, **Clear tiles** and **Format**
   ([below](#the-map-card)). These act at once, not with Save.
-- **About**: the firmware and its updates, the tour, **Restart the screen** and **Factory reset**.
+- **About**: the firmware and its updates, the tour, **Restart the Skyscope** and **Factory reset**.
 
 A value between two arrows steps through common choices; a setting that is on or off has a switch; a tap on a value
 in a field opens the keyboard. Changes show in the accent color and wait for **Save**; **Cancel** drops them. A value
-the screen cannot take is refused, with what it accepts shown under it.
+the Skyscope cannot take is refused, with what it accepts shown under it.
 
 - **The keyboard** is laid out as on a phone: the up arrow for capitals, **?123** for numbers and punctuation, arrows
   to move the cursor. Numbers and times get a pad of digits.
@@ -147,44 +150,44 @@ the screen cannot take is refused, with what it accepts shown under it.
   number, or on the color written out, types it on the keyboard instead. **Done** takes it back to the menu (a color
   too dark to light the scope is brightened, as the picker says first), still to be saved.
 - **Place** finds an airport by its code (KJFK, JFK) or name, or anything else through OpenStreetMap, when you press
-  **Search**. Pick one of the results, or type a latitude and longitude instead. The screen writes Latin letters only,
+  **Search**. Pick one of the results, or type a latitude and longitude instead. The Skyscope writes Latin letters only,
   so a place named only in another script is left out. **Locate**, beside the hint under the field (or **Search**
-  with nothing typed), asks where the screen is, and offers up to two places:
-  - **Radio-based location**, on a screen with its own radio: the middle of the planes it has heard. It needs six or
-    more heard with a position, which can take some minutes. The nearer and the more evenly around the planes pass,
+  with nothing typed), asks where the Skyscope is, and offers up to two places:
+  - **Radio-based location**, on a Skyscope with its own radio: the middle of the aircraft it has heard. It needs six or
+    more heard with a position, which can take some minutes. The nearer and the more evenly around the aircraft pass,
     the closer it comes; it says about how far out it may be.
-  - **Network-based location**: the town freeipapi.com puts the screen's internet address in, often a town or two
-    away, sometimes farther. The screen's address goes to freeipapi.com only when you ask.
+  - **Network-based location**: the town freeipapi.com puts the Skyscope's internet address in, often a town or two
+    away, sometimes farther. The Skyscope's address goes to freeipapi.com only when you ask.
 
   Neither is used until you pick it.
-- **Follow a plane** takes a plane to follow ([below](#following-a-plane)); empty stops.
+- **Follow an aircraft** takes an aircraft to follow ([below](#following-an-aircraft)); empty stops.
 - **Watched** takes aircraft with a comma between: `N12345 red, BAW123 blue` (red if no color is given).
-- **Wi-Fi** shows the network the screen is on. A tap lists the networks it knows (up to eight, first choice first)
+- **Wi-Fi** shows the network the Skyscope is on. A tap lists the networks it knows (up to eight, first choice first)
   and the others in reach, and **Other network** for a hidden one. Known networks can be moved up or down or
-  forgotten. Joining one makes it the first choice and restarts the screen to join it. At every start the screen joins
+  forgotten. Joining one makes it the first choice and restarts the Skyscope to join it. At every start the Skyscope joins
   the first known network in reach, so it can be moved between places. With none in reach it opens **Skyscope Setup**
   after a minute.
-- **Time zone** sets the screen's clock: bedtime goes by it, and so do the day's tally (which starts at midnight) and
+- **Time zone** sets the Skyscope's clock: bedtime goes by it, and so do the day's tally (which starts at midnight) and
   the weather's times.
-- **Factory reset** erases everything the screen keeps: every setting and the place, the Wi-Fi networks, the web
-  password, the day's tally and Home Assistant's key (add the screen there again after). It asks first, then restarts
-  as a new screen and opens **Skyscope Setup**. The map card is left as it is. The web page's **Factory reset** and
+- **Factory reset** erases everything the Skyscope keeps: every setting and the place, the Wi-Fi networks, the web
+  password, the day's tally and Home Assistant's key (add the Skyscope there again after). It asks first, then restarts
+  as a new Skyscope and opens **Skyscope Setup**. The map card is left as it is. The web page's **Factory reset** and
   `make factory-reset DEVICE=<address>` do the same from a computer.
 
 ## Zoom and pan
 
 Two fingers zoom (spread or pinch) and pan (move together), as on a phone; one finger dragged across the map pans it
-too. While your fingers move, the screen stretches and shifts the picture it has, so nothing is downloaded. Three
+too. While your fingers move, the Skyscope stretches and shifts the picture it has, so nothing is downloaded. Three
 seconds after they lift, it draws the new view properly.
 
 A bar along the bottom shows the range and a 60-second countdown, with **Cancel** and **Save**. **Save** keeps the view
 as the place and range; **Cancel**, or the countdown running out, goes back.
 
 The range can be anything from 1 to 5000 NM. The exchanges answer for 250 NM around a point at most, so beyond that
-only the planes within 250 NM are shown, and the airspace is not. Maps zoom in whole steps, so a pinched map may settle
-a little larger or smaller than your fingers left it; the range rings and the planes are at the exact range.
+only the aircraft within 250 NM are shown, and the airspace is not. Maps zoom in whole steps, so a pinched map may settle
+a little larger or smaller than your fingers left it; the range rings and the aircraft are at the exact range.
 
-While following a plane, a pinch or drag works the same way: **Save** keeps the range, and the view goes on following.
+While following an aircraft, a pinch or drag works the same way: **Save** keeps the range, and the view goes on following.
 
 ## Changing the map with a swipe
 
@@ -193,33 +196,33 @@ order (the custom map only once its tile server is set). The map's name shows la
 one for each map. Nothing is downloaded until the swipes have stopped for two seconds, so going through several costs
 only the last one. A swipe back undoes it.
 
-## Following a plane
+## Following an aircraft
 
-Type a plane in **Follow a plane**, in the menu or on the web page, or tap a plane and press **Follow**
+Type an aircraft in **Follow an aircraft**, in the menu or on the web page, or tap an aircraft and press **Follow**
 on its card (**Stop following** there, or an empty field, stops). Name it by its registration (`N7209W`, `G-EUPT`), its
 callsign (`BAW286`) or the flight number on a ticket (`BA 286`). Flight numbers are turned into callsigns for the larger
-airlines only; for the others, type the callsign. The screen finds the plane anywhere in the world. One not in the air
+airlines only; for the others, type the callsign. The Skyscope finds the aircraft anywhere in the world. One not in the air
 yet is looked for again every two minutes, with `Looking for BA286` in the status line. Following carries on through a
-restart or the screen going to sleep.
+restart or the Skyscope going to sleep.
 
-- **The map moves with it.** When the plane nears an edge, the view steps on so the plane sits a little behind the
-  middle with most of the glass ahead of it. The screen draws each next view ahead of time, so the step is quick. Your
+- **The map moves with it.** When the aircraft nears an edge, the view steps on so the aircraft sits a little behind the
+  middle with most of the glass ahead of it. The Skyscope draws each next view ahead of time, so the step is quick. Your
   place is not changed, and the view goes back to it when following stops.
-- **Its range** is chosen from its speed, so the map steps on about once a minute: 1 NM for a plane at 60 kt, 4 NM at
-  250 kt, 7 or 8 NM for an airliner at cruise. Keys down the left edge put it back at that range (**Plane**), at the
-  range the screen had before (**Own range**), or show the whole route (**Route**, once its route is known).
-- **The planes around it** are shown instead of those around your place. The followed plane is ringed (in blue,
+- **Its range** is chosen from its speed, so the map steps on about once a minute: 1 NM for an aircraft at 60 kt, 4 NM at
+  250 kt, 7 or 8 NM for an airliner at cruise. Keys down the left edge put it back at that range (**Aircraft**), at the
+  range the Skyscope had before (**Own range**), or show the whole route (**Route**, once its route is known).
+- **The aircraft around it** are shown instead of those around your place. The followed aircraft is ringed (in blue,
   unless it is watched in another color) and has a label setting of its own (**Its label**, a data block by default).
 - **Its track** is its whole flight since it was found, or as many minutes as **Its track** is set to, up to a day.
 - **US charts** (the sectional, the IFR charts, topo) give way to the streets map while the view is outside the United
   States. Range rings are not drawn while following, since they measure from your place.
-- **Out of reach**: the exchanges hear only what volunteers' receivers on the ground hear, so a plane over an ocean is
-  lost to them. After a minute without a report the screen carries it on along its course at its last speed, drawn
+- **Out of reach**: the exchanges hear only what volunteers' receivers on the ground hear, so an aircraft over an ocean is
+  lost to them. After a minute without a report the Skyscope carries it on along its course at its last speed, drawn
   faint and labeled `estimated`, until it is heard again.
 - **Its route**: the airports it flies from and to, from adsb.lol (or hexdb.io), with the great circle between
   them. This is not a filed flight plan, only the rough way a long flight goes.
-- **Following stops by itself** once the plane has been on the ground for ten minutes after flying, or out of reach for
-  twelve hours. A plane at its gate before it flies is waited for.
+- **Following stops by itself** once the aircraft has been on the ground for ten minutes after flying, or out of reach for
+  twelve hours. An aircraft at its gate before it flies is waited for.
 
 ## Aviation weather
 
@@ -239,22 +242,22 @@ map of tiles, United States only, refreshed every five minutes. **Radar loop** p
 
 ## Alerts and the day's tally
 
-A watched plane coming into range, or a plane in range squawking an emergency (7500, 7600 or 7700), shows along the top
-of the glass for 20 seconds: `N12345 is in range, 8.4 NM NE`. A tap on it opens the plane's card. A watched plane is
+A watched aircraft coming into range, or an aircraft in range squawking an emergency (7500, 7600 or 7700), shows along the top
+of the glass for 20 seconds: `N12345 is in range, 8.4 NM NE`. A tap on it opens the aircraft's card. A watched aircraft is
 told of again once it has been out of range for ten minutes.
 
-**Close by** (the menu's Alerts group, or the web page) adds one more: a plane passing within a distance of the place
+**Close by** (the menu's Alerts group, or the web page) adds one more: an aircraft passing within a distance of the place
 (2 NM to start with) and no higher than a height (10000 ft), in the air, once a visit: `SWA4 is close by, 1.2 NM N,
-3500 ft`. When several come at once, an emergency shows before a watched plane, and a watched plane before one close
+3500 ft`. When several come at once, an emergency shows before a watched aircraft, and a watched aircraft before one close
 by.
 
-The screen counts the planes within the range of the place (up to 250 NM), from midnight by its clock: how many, by
+The Skyscope counts the aircraft within the range of the place (up to 250 NM), from midnight by its clock: how many, by
 the hour, the most common types and operators, the most at once, and the day's nearest, highest and fastest. Only the
-planes around the place count, so none are counted while a plane is followed elsewhere.
+aircraft around the place count, so none are counted while an aircraft is followed elsewhere.
 
-A swipe down from the top edge of the map (or **Today's planes** at the top of the menu) opens the day on the glass:
+A swipe down from the top edge of the map (or **Today's aircraft** at the top of the menu) opens the day on the glass:
 
-- three numbers at the top: the planes today, those in range now, and the most at once;
+- three numbers at the top: the aircraft today, those in range now, and the most at once;
 - a bar for each hour, with this hour's the brightest;
 - today's records, the most common types and operators, and the previous daily totals, each with a bar for its count.
 
@@ -262,14 +265,57 @@ The web page shows the same under **Today in range**, and keeps the latest 400 v
 tally is kept over a restart; with a [map card](#the-map-card) in, every visit is also written to it, a file a day in
 its `log` folder.
 
+## The radio's page
+
+On a Skyscope with its own radio, **Radio** at the top of the menu opens a page that shows how well the radio hears,
+for setting up a stick and its antenna, and for trying one antenna or place against another. The screen stays on while
+it is open, so it can be watched while things are moved about.
+
+Along the top are **Close** and **Mark**, the three tabs, and **the gain**: the arrows step it down or up through the
+tuner's steps, and **Automatic** hands it to the tuner. A new gain is heard at once and kept, as **Radio gain** in the
+menu's Source group and on the web page.
+
+**Hearing**:
+
+- Messages a second, the noise floor, and how many of the aircraft online the radio hears. While the page is open the
+  Skyscope asks adsb.fi (or adsb.lol) every 30 seconds for the aircraft in the air within 100 NM. Many listed and none
+  heard is a deaf radio; none listed is an empty sky.
+- The last minute of messages a second and of the noise floor, as two charts. The noise chart spreads the minute's
+  lowest to highest across its height, so a change of a decibel shows. A mark is a line on both.
+- **Before and since the mark**: the gain, the noise floor, messages a second, the share of the aircraft online that
+  were heard, and the farthest aircraft placed, each averaged over the time before the last mark and the time since.
+  Since's figures that are better show in the accent color. Tap **Mark**, change one thing (the stick's place, an
+  antenna, a cable), and wait a minute or more: a second-by-second reading swings too much to tell. A new gain marks
+  by itself.
+
+**Spectrum**:
+
+- The 2 MHz around 1090 MHz as a line and, under it, a waterfall: the newest line at the top, four a second.
+  Interference from something nearby (a clock, a switching supply) is a bright vertical line that stays put; noise
+  from everywhere lifts the whole floor. ADS-B itself is short flickers across the middle. The caption gives the floor
+  and the strongest peak above it, leaving out the stick's own spike at 1090 MHz.
+- **Sample levels**: how loud the samples are, quiet at the left and the stick's limit at the right, with the typical
+  and strongest as a share of its range and how many hit its ends (clipped). More than a tenth of a percent clipped
+  means the gain is too high or something strong is near; samples that use little of the range leave room to turn
+  the gain up.
+
+**Details**: the loudest message of the minute and how far it stood above the noise, the messages in the minute, the
+starts of a message found a second (mostly noise: see below), those whose check failed and those from an aircraft not
+yet known, positions decoded and thrown out, the farthest aircraft placed, the aircraft online heard within 25, 50 and
+100 NM, the samples a second (2 million when the stick keeps up), samples dropped, and USB errors.
+
+Powers are in dBFS, decibels below the loudest the stick can tell. Noise alone finds dozens of "starts" a second, and
+about one in ten of those fails its check, so starts and failures alone say little; messages a second, the aircraft
+heard of those online, and the farthest placed are what tell one setup from another.
+
 ## Sound
 
-The P4 4C has a speaker port (a 2-pin MX1.25 connector); with a small speaker plugged in, the screen has sounds:
+The P4 4C has a speaker port (a 2-pin MX1.25 connector); with a small speaker plugged in, the Skyscope has sounds:
 
-- **A chime for each alert**: two notes up for a watched plane, one low note for a plane close by, and for an
+- **A chime for each alert**: two notes up for a watched aircraft, one low note for an aircraft close by, and for an
   emergency a sound by its squawk: a klaxon for 7500 (hijack), a falling pair of notes three times for 7600 (lost
   radio), and an emergency locator transmitter's sweep, as heard on 121.5 MHz, for 7700 and any other emergency a
-  plane reports. Each kind can be turned off. With the screen off they sound only where **Wake for alerts**
+  aircraft reports. Each kind can be turned off. With the screen off they sound only where **Wake for alerts**
   ([sleep](#on-the-glass)) turns it on for them.
 - **Clicks** at each tap on a key, a switch or a card (off to start with). A tap on the map itself does not click.
 - **The volume**: drag up or down along the left edge of the map, as the right edge sets the brightness. The level
@@ -281,35 +327,35 @@ The P4 4C has a speaker port (a 2-pin MX1.25 connector); with a small speaker pl
 
 The web page's Sound part has buttons to hear each chime at the volume set, whether or not it is on. Home Assistant
 gets the speaker as a media player ([below](#home-assistant)) for announcements and anything else it plays, through the
-same speaker at the same volume: turn it up or down there and the screen's volume follows, and the other way around.
+same speaker at the same volume: turn it up or down there and the Skyscope's volume follows, and the other way around.
 
 ## Home Assistant
 
-The firmware carries ESPHome's API, so Home Assistant finds the screen on the network by itself. Add it there and Home
+The firmware carries ESPHome's API, so Home Assistant finds the Skyscope on the network by itself. Add it there and Home
 Assistant gives it a key of its own. It then has:
 
-- **Planes in range**, **Planes today**, **Nearest plane** (its name), **Nearest plane distance** and **altitude**,
-  and **Followed plane** (looking, live, lost, landed or gave_up).
-- **Alert**, an event of type `watched`, `emergency` or `overhead` (a plane close by) for each alert, with its words
+- **Aircraft in range**, **Aircraft today**, **Nearest aircraft** (its name), **Nearest aircraft distance** and **altitude**,
+  and **Followed aircraft** (looking, live, lost, landed or gave_up).
+- **Alert**, an event of type `watched`, `emergency` or `overhead` (an aircraft close by) for each alert, with its words
   in **Last alert**: an automation can send them to a phone.
 - **Speaker**, on the P4 4C: a media player for announcements (text to speech) and media, whose volume is the
-  screen's ([above](#sound)).
+  Skyscope's ([above](#sound)).
 - **Screen**, to turn the screen off and on, and **Brightness**.
 - **Firmware**, the update the web page offers.
 
-A screen never added to Home Assistant carries on as before. A firmware of your own without any of this: remove the
+A Skyscope never added to Home Assistant carries on as before. A firmware of your own without any of this: remove the
 `home_assistant:` line from `skyscope.yaml`'s packages.
 
 ## The map card
 
-Every board has a microSD slot. With a FAT32 card in it, every map tile the screen fetches is kept on the card, so a
+Every board has a microSD slot. With a FAT32 card in it, every map tile the Skyscope fetches is kept on the card, so a
 map seen once comes back without downloading it again, even after a restart. Each map's tiles are kept as long as its
-terms allow, and fetched again after that. The screen keeps its tiles in a `tiles` folder and its
+terms allow, and fetched again after that. The Skyscope keeps its tiles in a `tiles` folder and its
 [log](#alerts-and-the-days-tally) in a `log` folder, and leaves everything else on the card alone.
 
 The menu's **Map card** group, and the web page's, show what the card is (its maker, name and kind, when it was made,
-and how fast the screen talks to it), its space as a bar in four parts (the screen's tiles, its log, everything else
-on the card, and free), and what the screen keeps on it map by map: so many sectional tiles taking so many megabytes,
+and how fast the Skyscope talks to it), its space as a bar in four parts (the Skyscope's tiles, its log, everything else
+on the card, and free), and what the Skyscope keeps on it map by map: so many sectional tiles taking so many megabytes,
 and so on. That count goes through the card a file at a time in the background when the menu or the page opens, and
 only if tiles were written since the last one; until it is done the last count shows. The menu also shows a download
 under way, with **Stop**.
@@ -322,6 +368,6 @@ works of the United States government, free to copy, while OpenStreetMap and Esr
 only as they are looked at.
 
 **Format** (the page's **Format the card**) formats it FAT32 whatever its size, with no computer (cards over 32 GB
-come as exFAT); it erases everything on the card. **Clear tiles** (**Clear the screen's tiles**) deletes only the
-screen's own, a few at a time in the background, and leaves its log. Both ask first, in the menu and on the page.
+come as exFAT); it erases everything on the card. **Clear tiles** (**Clear the Skyscope's tiles**) deletes only the
+Skyscope's own, a few at a time in the background, and leaves its log. Both ask first, in the menu and on the page.
 **Look again** looks for a card put in since the start.

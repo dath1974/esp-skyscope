@@ -1,5 +1,5 @@
 #pragma once
-// The screen's sounds, on a board with a speaker (the P4 4C's, through its ES8311): a chime for each kind of alert, a
+// The Skyscope's sounds, on a board with a speaker (the P4 4C's, through its ES8311): a chime for each kind of alert, a
 // click at a tap, and a short note to hear the volume by. Each is a few notes of a soft bell (a tone and two partials
 // that fade), made here as samples, so the tests hear them on a PC; sound.cpp hands them to the speaker.
 //
@@ -19,7 +19,7 @@
 namespace sky::sound {
 
 // An emergency sounds by its squawk: HIJACK for 7500 (unlawful interference), a klaxon; LOST_RADIO for 7600, a falling
-// pair of notes; DISTRESS for 7700 and any other emergency a plane reports (with no squawk of the three), the sweep of
+// pair of notes; DISTRESS for 7700 and any other emergency an aircraft reports (with no squawk of the three), the sweep of
 // an emergency locator transmitter as heard on 121.5 MHz.
 enum Cue : uint8_t { WATCHED, LOST_RADIO, HIJACK, DISTRESS, OVERHEAD, CLICK, LEVEL, CUES };
 inline constexpr const char *const CUE_NAMES[CUES] = {"watched", "lost_radio", "hijack", "distress",
@@ -110,7 +110,7 @@ struct Note {
   Voice voice = BELL;
 };
 
-// Each cue's notes. A watched plane: two notes up, a doorbell's. Lost radio (7600): a falling pair, three times.
+// Each cue's notes. A watched aircraft: two notes up, a doorbell's. Lost radio (7600): a falling pair, three times.
 // A hijack (7500): a klaxon, its pitch climbing at the start of each blast, three blasts. Distress (7700): an ELT's
 // tone sweeping down from 1600 to 400 Hz three times a second, as ICAO Annex 10 has it (down over at least 700 Hz
 // between 1600 and 300 Hz, two to four times a second), for three seconds; any other emergency too. Close by: one low note, soft. A click: a

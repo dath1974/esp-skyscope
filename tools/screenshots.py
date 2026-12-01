@@ -1,40 +1,40 @@
 #!/usr/bin/env python3
-"""The pictures in docs/screens.md: a real screen photographed through its own API, over the real maps with a sky of
-made-up planes.
+"""The pictures in docs/screens.md: a real Skyscope photographed through its own API, over the real maps with a sky of
+made-up aircraft.
 
     tools/screenshots.py <address> [--board NAME] [--out FOLDER] [--only NAME,...] [--port 8095]
     tools/screenshots.py --list | --page | --round
 
-Each picture is a scene: a place (a public airport, never the screen's own), a map and its settings, and often a touch
-(a plane's card, the menu, the weather page, the day's tally). The screen is sent to this machine for every request it
+Each picture is a scene: a place (a public airport, never the Skyscope's own), a map and its settings, and often a touch
+(an aircraft card, the menu, the weather page, the day's tally). The Skyscope is sent to this machine for every request it
 makes (the test API's divert, which restarts it), and this machine plays the world:
 
-- Its planes are made up (Sky: airliners on the runway's final approach and climbing out, jets passing high over,
+- Its aircraft are made up (Sky: airliners on the runway's final approach and climbing out, jets passing high over,
   light aircraft, helicopters and business jets, all moving), so no real flight is shown and every run has the same
-  kind of traffic. They come as a receiver's on the network, or on a screen with a radio as the messages its radio
-  would hear (tests/mock_radio.py), and as the exchanges' when a plane is followed; every answer says they are made up,
+  kind of traffic. They come as a receiver's on the network, or on a Skyscope with a radio as the messages its radio
+  would hear (tests/mock_radio.py), and as the exchanges' when an aircraft is followed; every answer says they are made up,
   so the glass credits them as simulated.
-- One plane is NASA 905, the 747 that carried the shuttles, circling the Statue of Liberty as it did with Enterprise
+- One aircraft is NASA 905, the 747 that carried the shuttles, circling the Statue of Liberty as it did with Enterprise
   in 2012 on its way from Dulles to JFK: its card has that route and a NASA photo (tools/nasa905.jpg, ECN-6887, in the
-  public domain) where a plane's Planespotters.net photo goes. The other planes have neither.
-- The network-based place is the scene's town, never the screen's own.
+  public domain) where an aircraft's Planespotters.net photo goes. The other aircraft have neither.
+- The network-based place is the scene's town, never the Skyscope's own.
 - The maps, the FAA's airspace and runways and the weather are the real ones: those requests alone are passed on to
-  their servers as the screen sent them (its own User-Agent), and their answers handed back.
+  their servers as the Skyscope sent them (its own User-Agent), and their answers handed back.
 
-The day's tally is set aside while it runs and put back after, so the made-up planes are never counted in the real
-day and the real day (the screen's own place) is never in a picture. At the end the divert is lifted (another
-restart), the map card's picture is taken where the screen has one, every setting is put back, and screens.md is
+The day's tally is set aside while it runs and put back after, so the made-up aircraft are never counted in the real
+day and the real day (the Skyscope's own place) is never in a picture. At the end the divert is lifted (another
+restart), the map card's picture is taken where the Skyscope has one, every setting is put back, and screens.md is
 written beside the pictures' folder (docs/screens.md): each board's pictures in a grid of their own, each with what it
 shows; --page writes it alone. A round board's pictures are round, the corners its glass does not have left
 clear; --round makes those taken before that so.
 
-It needs the test API (`test_api: true`: GET /api/screenshot, /api/touch, /api/ui, POST /api/test) and the screen to
+It needs the test API (`test_api: true`: GET /api/screenshot, /api/touch, /api/ui, POST /api/test) and the Skyscope to
 reach this machine (WSL: networkingMode=mirrored). Every setting it changes is put back at the end, as
 tests/device_test.py does (`tests/device_test.py <address> --restore` puts them back if it could not). It never prints
-the screen's own place.
+the Skyscope's own place.
 
 The FAA's runways near each airport are asked once and kept in tests/build/runways-<code>.json, so the approaches
-line up with the runways the screen draws. The weather radar's scene goes where the Aviation Weather Center's METARs
+line up with the runways the Skyscope draws. The weather radar's scene goes where the Aviation Weather Center's METARs
 report rain or snow now, of a list of large airports (once a run, one request).
 
 Python's standard library only.
@@ -72,13 +72,13 @@ BOARDS = {
     "waveshare-lcd-28b": ("lcd-28b", "Waveshare LCD 2.8B", "the 480 × 640 LCD"),
 }
 # The boards whose glass is round (board `round: true`): their pictures are round too, the corners the glass does not
-# have left clear, so a page of any color shows them as the screen looks.
+# have left clear, so a page of any color shows them as the Skyscope looks.
 ROUND = {"p4"}
 
 # ---------------------------------------------------------------- places
 
 # Public airports: (latitude, longitude, field elevation in feet, the direction they land today, roughly, in degrees
-# true; the runway nearest it is used), the country ("us" for the FAA's runways), and the town the screen's network
+# true; the runway nearest it is used), the country ("us" for the FAA's runways), and the town the Skyscope's network
 # would be put in.
 PLACES = {
     "KJFK": (40.6413, -73.7781, 13, 300, "us", "Queens, New York"),
@@ -122,7 +122,7 @@ def get_json(url: str, timeout: float = 20):
 
 def runway_for(code: str):
     """The landing runway at `code`: (threshold lat, lon, the direction it lands) or None. Asked of the FAA (the
-    screen's own query, airspace.h) once and kept; when the FAA is busy, tried again a minute later, twice."""
+    Skyscope's own query, airspace.h) once and kept; when the FAA is busy, tried again a minute later, twice."""
     lat, lon, _, flow, country, _ = PLACES[code]
     if country != "us":
         return None
@@ -231,7 +231,7 @@ HEAVIES = {"A359", "A35K", "A388", "B744", "B748", "B763", "B77W", "B789", "B741
 
 
 class Sky:
-    """Planes for one place, laid out once (the same each run) and flown by the clock."""
+    """Aircraft for one place, laid out once (the same each run) and flown by the clock."""
 
     def __init__(self, code: str, lat: float, lon: float, elevation: int, runway, range_nm: int, uk: bool):
         self.lat, self.lon, self.elevation = lat, lon, elevation
@@ -240,7 +240,7 @@ class Sky:
         rnd = random.Random(code)
         reach = max(12, min(range_nm, 60))
         airlines = UK_AIRLINES if uk else US_AIRLINES + (FAR_AIRLINES if code == "KJFK" else [])
-        # Each place its own block of addresses, so a radio moved on never takes one place's plane for another's.
+        # Each place its own block of addresses, so a radio moved on never takes one place's aircraft for another's.
         base = 0xa00000 | (zlib.crc32(code.encode()) & 0xff) << 12
         used = set()
 
@@ -288,8 +288,8 @@ class Sky:
         for i, turn in enumerate((-45, 70, -80)):
             airline(("climb", t_lat, t_lon, course, turn, 2 + i * 6 + rnd.random() * 2, 250 + rnd.randint(0, 40)), 2496)
         # A straight line across the area at `off` NM from the place, from the edge of a circle well outside the
-        # glass to its other side: a plane comes into sight and leaves it there, and a radio's last word of one gone
-        # (kept a minute, as for a plane out of its reach) is never on the glass beside the plane come back as another.
+        # glass to its other side: an aircraft comes into sight and leaves it there, and a radio's last word of one gone
+        # (kept a minute, as for an aircraft out of its reach) is never on the glass beside the aircraft come back as another.
         edge = reach * 1.5
 
         def across(off, track, gs, alt):
@@ -316,7 +316,7 @@ class Sky:
                 NASA["hex"])
 
     def aircraft(self, now: float = None):
-        """Every plane where it is now (or at `now`)."""
+        """Every aircraft where it is now (or at `now`)."""
         seconds = (time.time() if now is None else now) - self.started
         out = []
         for hex_, path, fields in self.planes:
@@ -378,12 +378,12 @@ class Sky:
                 lat, lon = bearing_offset(lat, lon, track, s - 4)
             return lat, lon, self.elevation + min(1000 + s * 650, 17000), gs, track, generation
         if kind == "orbit":
-            # Round a point to the left, `radius` NM out, never another plane.
+            # Round a point to the left, `radius` NM out, never another aircraft.
             _, c_lat, c_lon, radius, gs, alt = path
             angle = math.degrees(gs * seconds / 3600 / radius) % 360  # around, from the north, anticlockwise
             lat, lon = bearing_offset(c_lat, c_lon, -angle, radius)
             return lat, lon, alt, gs, (-angle - 90) % 360, 0
-        # A straight line through the area, `length` long, and around again (as another plane) when it leaves.
+        # A straight line through the area, `length` long, and around again (as another aircraft) when it leaves.
         _, north, east, track, gs, length, phase, alt = path
         traveled = phase * length + gs * seconds / 3600
         generation = int(traveled // length)
@@ -395,7 +395,7 @@ class Sky:
 
 # ---------------------------------------------------------------- the world, played by this machine
 
-# The services whose real answers the pictures show, passed on as the screen asked: the maps, the FAA's airspace,
+# The services whose real answers the pictures show, passed on as the Skyscope asked: the maps, the FAA's airspace,
 # runways and airports, the weather and the weather radar, and places by name.
 PASSED_ON = {"server.arcgisonline.com", "tile.openstreetmap.org", "basemap.nationalmap.gov", "tiles.arcgis.com",
              "services6.arcgis.com", "aviationweather.gov", "mesonet.agron.iastate.edu",
@@ -406,7 +406,7 @@ KEPT_HEADERS = ("Cache-Control", "Expires", "Last-Modified", "ETag", "Retry-Afte
 
 
 class Studio:
-    """Everything the screen asks while it is sent here: the made-up planes and what goes with them, and the real
+    """Everything the Skyscope asks while it is sent here: the made-up aircraft and what goes with them, and the real
     maps, airspace and weather passed on (PASSED_ON). Anything else is answered 404 and noted."""
 
     def __init__(self, port: int):
@@ -418,7 +418,7 @@ class Studio:
         studio = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"  # keep-alive, as the screen's client uses it
+            protocol_version = "HTTP/1.1"  # keep-alive, as the Skyscope's client uses it
 
             def log_message(self, *args):
                 pass
@@ -466,14 +466,14 @@ class Studio:
         """(status, content type, body, headers) for a GET of `path`."""
         as_json = lambda body, status=200: (status, "application/json", json.dumps(body).encode(), {})
         if path.split("?")[0].endswith("/data/aircraft.json"):
-            # Made-up planes, said so: the screen credits them as "simulated", never as a real receiver's.
+            # Made-up aircraft, said so: the Skyscope credits them as "simulated", never as a real receiver's.
             return as_json({"now": time.time(), "messages": 1000, "simulated": True, "aircraft": self.aircraft()})
         parsed = urllib.parse.urlsplit(path)
         host, _, rest = parsed.path.lstrip("/").partition("/")
         with self.lock:
             lat, lon, town = self.lat, self.lon, self.town
         if host in ("opendata.adsb.fi", "api.adsb.lol"):
-            # The exchanges (a followed plane, and the planes around it): the same sky, said to be made up.
+            # The exchanges (a followed aircraft, and the aircraft around it): the same sky, said to be made up.
             found = mock_services.answer(path, lat, lon, time.time(), self.aircraft)
             if found and found[0] == 200:
                 body = json.loads(found[2])
@@ -499,7 +499,7 @@ class Studio:
             return as_json({"callsign": callsign, "origin": airports[0], "destination": airports[-1],
                             "airports": airports, "updated_at": "2012-04-27T00:00:00Z"})
         if host == "free.freeipapi.com":
-            # The network's place: the scene's town, never the screen's own.
+            # The network's place: the scene's town, never the Skyscope's own.
             city, _, region = town.partition(", ")
             return as_json({"ipVersion": 4, "ipAddress": "192.0.2.1", "latitude": round(lat + 0.03, 4),
                             "longitude": round(lon - 0.04, 4), "countryName": "United States of America",
@@ -511,7 +511,7 @@ class Studio:
         return as_json({"msg": "not here"}, 404)
 
     def pass_on(self, host: str, rest: str, asked):
-        """The real service's answer, asked as the screen asked it."""
+        """The real service's answer, asked as the Skyscope asked it."""
         headers = {k: asked[k] for k in ("User-Agent", "Accept", "If-None-Match", "If-Modified-Since") if asked.get(k)}
         request = urllib.request.Request(f"https://{host}/{rest}", headers=headers)
         try:
@@ -550,7 +550,7 @@ class Studio:
 
 
 class RadioSender:
-    """On a screen with a radio, the sky as its radio would hear it: every plane's messages twice a second, even
+    """On a Skyscope with a radio, the sky as its radio would hear it: every aircraft's messages twice a second, even
     positions and odd in turn (tests/mock_radio.py), handed over with POST /api/test {"radio": [...]}."""
 
     def __init__(self, screen: Screen, studio: Studio):
@@ -582,7 +582,7 @@ class RadioSender:
 
 # ---------------------------------------------------------------- the scenes
 
-# What every scene starts from (as device_test's own, a new screen's settings but for the place and the planes).
+# What every scene starts from (as device_test's own, a new Skyscope's settings but for the place and the aircraft).
 COMMON = {"map_brightness": 100, "tile_scale": 0, "rings": True, "place_names": True, "airspace": False,
           "tint": "green", "scope": True, "sweep": True, "fallback": False, "refresh_s": 5, "alt_min": 0,
           "alt_max": 60000, "ground": False, "most": 40, "marker": "type", "label": "auto", "by_altitude": True,
@@ -593,7 +593,7 @@ COMMON = {"map_brightness": 100, "tile_scale": 0, "rings": True, "place_names": 
 
 class Scene:
     """A picture: where, what it shows (for docs/screens.md), the settings, and a touch after (`action`). `details`
-    for one that needs a plane's type and registration, which a radio does not hear: its planes come from the
+    for one that needs an aircraft's type and registration, which a radio does not hear: its aircraft come from the
     receiver. `boards` limits it to those (BOARDS' folder names); `after` takes it once the divert is lifted."""
 
     def __init__(self, name, place, title, caption, settings, action=None, details=False, boards=(), after=False):
@@ -607,34 +607,34 @@ class Scene:
 DARK_JFK = {"map": "streets", "theme": "dark", "range_nm": 20}
 SCENES = [
     Scene("splash", "KJFK", "At the start", {
-        "": "The emblem, a radar scope whose beam is a propeller, turning to rest over the screen's name and version "
+        "": "The emblem, a radar scope whose beam is a propeller, turning to rest over the Skyscope's name and version "
             "while it joins its network and fetches its map.",
-        "p4": "The emblem, a radar scope whose beam is a propeller, turning to rest over the screen's name and "
+        "p4": "The emblem, a radar scope whose beam is a propeller, turning to rest over the Skyscope's name and "
               "version; on the round screen the scope's rim is the edge of the glass."},
           {"map": "streets", "theme": "light", "range_nm": 20}, "splash"),
     Scene("streets-light", "KJFK", "Streets, light", "Esri's light gray map with range rings and the compass rose, "
-          "as a new screen starts. Arrivals line up on the final approach; each plane is drawn as what it is.",
+          "as a new Skyscope starts. Arrivals line up on the final approach; each aircraft is drawn as what it is.",
           {"map": "streets", "theme": "light", "range_nm": 20}),
-    # Early, at the first place: the divert's restart has emptied the radio's memory of the planes it heard (it
-    # keeps them 20 minutes, locate.h), so where it puts the screen is from this place's planes alone.
-    Scene("locate", "KJFK", "Where is the screen?", {
-        "": "Locate, under the place's field in the menu, offers the town the screen's internet address is in (asked "
+    # Early, at the first place: the divert's restart has emptied the radio's memory of the aircraft it heard (it
+    # keeps them 20 minutes, locate.h), so where it puts the Skyscope is from this place's aircraft alone.
+    Scene("locate", "KJFK", "Where is the Skyscope?", {
+        "": "Locate, under the place's field in the menu, offers the town the Skyscope's internet address is in (asked "
             "only then); neither is used until it is picked.",
-        "p4": "Locate, under the place's field in the menu: where the planes the screen's own radio hears put it, and "
+        "p4": "Locate, under the place's field in the menu: where the aircraft the Skyscope's own radio hears put it, and "
               "the town its internet address is in (asked only then); neither is used until it is picked."},
           DARK_JFK, "locate"),
     Scene("streets-dark", "KJFK", "Streets, dark, with airspace", "The same map dark, with the FAA's Class B, C and D "
           "airspace and the runways' extended centerlines.", {**DARK_JFK, "airspace": True}),
-    Scene("card", "KJFK", "A plane's card", "Tap a plane: its type, registration, operator, altitude with the climb or "
+    Scene("card", "KJFK", "Aircraft card", "Tap an aircraft: its type, registration, operator, altitude with the climb or "
           "descent, speed and squawk, its route (drawn on the map), which way to look for it, and its photo with a QR "
           "code to the photo's page. Here NASA's 747 with Enterprise on its back, circling the Statue of Liberty, and "
           "a NASA photo standing in for Planespotters.net's.", {**DARK_JFK, "airspace": True}, "card", details=True),
-    Scene("follow", "KJFK", "Following a plane", "The map moves with a plane followed, at a range for its speed, with "
+    Scene("follow", "KJFK", "Following an aircraft", "The map moves with an aircraft followed, at a range for its speed, with "
           "its track since it was found and keys down the left edge for its route and the range. NASA 905 over the "
           "harbor on Esri's imagery.",
           {"map": "satellite", "theme": "dark", "range_nm": 20, "follow": NASA["flight"], "follow_label": "callsign"},
           "follow", details=True),
-    Scene("tour", "KJFK", "The tour", "A new screen's first map comes with a tour of what a finger does, one touch at "
+    Scene("tour", "KJFK", "The tour", "A new Skyscope's first map comes with a tour of what a finger does, one touch at "
           "a time.", {"map": "streets", "theme": "light", "range_nm": 20}, "tour"),
     Scene("weather-page", "KJFK", "Aviation weather", "A swipe up from the bottom edge: the station's METAR, decoded, "
           "with its flight category in color; the TAF, MOS and advisories are a tab away.", DARK_JFK, "weather"),
@@ -643,13 +643,13 @@ SCENES = [
     Scene("ifr-low-dark", "KORD", "IFR low, dark, with data blocks", "The IFR enroute low chart made dark (its paper "
           "and ink turned around, its colors kept), and every label a controller's data block.",
           {"map": "ifr_low", "theme": "dark", "range_nm": 30, "airspace": True, "label": "scope"}),
-    Scene("radar", "KATL", "Radar scope", "The scope drawn on the screen itself, nothing downloaded: its glow, bearing "
-          "lines and the beam painting the planes as it passes, with Atlanta's airspace in the phosphor.",
+    Scene("radar", "KATL", "Radar scope", "The scope drawn on the Skyscope itself, nothing downloaded: its glow, bearing "
+          "lines and the beam painting the aircraft as it passes, with Atlanta's airspace in the phosphor.",
           {"map": "radar", "theme": "dark", "range_nm": 30, "airspace": True, "tint": "green"}),
     Scene("phosphor", "KATL", "The phosphor in any color", "The menu's color picker: a swatch for each named phosphor, "
           "a slider for each of red, green and blue, and a small scope lit in the color.",
           {"map": "radar", "theme": "dark", "range_nm": 30, "airspace": True, "tint": "#ff5fd2"}, "phosphor"),
-    Scene("radar-bare", "KJFK", "A controller's bare map", "The scope switched off: the planes, data blocks and "
+    Scene("radar-bare", "KJFK", "A controller's bare map", "The scope switched off: the aircraft, data blocks and "
           "airspace alone on the dark ground, in amber.",
           {"map": "radar", "theme": "dark", "range_nm": 20, "airspace": True, "tint": "amber", "scope": False,
            "label": "scope"}),
@@ -659,23 +659,23 @@ SCENES = [
           {"map": "topo", "theme": "light", "range_nm": 20}),
     Scene("ifr-high", "KDEN", "IFR high enroute", "The IFR high enroute chart at 80 NM, the jets passing over Denver.",
           {"map": "ifr_high", "theme": "light", "range_nm": 80, "airspace": True, "label": "callsign"}),
-    Scene("alert", "KSEA", "An alert", "A plane squawking 7700 in range shows along the top of the glass, its edge in "
-          "the emergency's red; a tap on it opens the plane's card. A watched plane coming into range, or one passing "
+    Scene("alert", "KSEA", "An alert", "An aircraft squawking 7700 in range shows along the top of the glass, its edge in "
+          "the emergency's red; a tap on it opens the aircraft's card. A watched aircraft coming into range, or one passing "
           "close by, shows the same way.", {**DARK_JFK, "airspace": True}, "alert"),
     Scene("osm", "EGLL", "OpenStreetMap, dark", "OpenStreetMap around Heathrow, drawn dark with its hues kept, and a "
-          "watched plane in a color of its own.", {"map": "osm", "theme": "dark", "range_nm": 15}, "watch"),
+          "watched aircraft in a color of its own.", {"map": "osm", "theme": "dark", "range_nm": 15}, "watch"),
     Scene("swipe", "EGLL", "Another map with a swipe", "A swipe along the bottom edge goes to the next map, its name "
           "shown large with a dot for each; nothing is downloaded until the swipes stop.",
           {"map": "osm", "theme": "dark", "range_nm": 15}, "swipe"),
     Scene("weather-radar", "rain", "Weather radar", "The NEXRAD composite over the dark streets map, where it is "
           "raining now.", {"map": "streets", "theme": "dark", "range_nm": 60, "radar_overlay": True, "airspace": True}),
-    Scene("today", "KJFK", "Today's planes", "A swipe down from the top edge: the planes seen in range today, in range "
+    Scene("today", "KJFK", "Today's aircraft", "A swipe down from the top edge: the aircraft seen in range today, in range "
           "now and the most at once, a bar for each hour, the day's records and its most common types and operators.",
           DARK_JFK, "today"),
     Scene("menu", "KJFK", "The menu", "A long press opens a menu with every setting the web page has; a tap on a value "
           "types it on a keyboard on the glass.", DARK_JFK, "menu"),
     Scene("map-card", "KJFK", "The map card", "With a microSD card in, every map tile is kept on it. The menu shows the "
-          "card, its space and what the screen keeps on it, map by map.", DARK_JFK, "card-menu", after=True),
+          "card, its space and what the Skyscope keeps on it, map by map.", DARK_JFK, "card-menu", after=True),
 ]
 ACTIONS = (None, "splash", "card", "follow", "tour", "weather", "phosphor", "alert", "locate", "watch", "swipe", "today",
            "menu", "card-menu")
@@ -783,7 +783,7 @@ def wait_drawn(screen: Screen, settings: dict, airspace_before):
     if not s:
         s = screen.json("/api/status")[1]
         print(f"    not all drawn: tiles {s['tiles_done']}/{s['tiles_total']} {s['tile_error']}, airspace "
-              f"{s['airspace_areas']} {s['airspace_error']}, radar {s.get('radar_scan')!r}, planes {s['aircraft']}")
+              f"{s['airspace_areas']} {s['airspace_error']}, radar {s.get('radar_scan')!r}, aircraft {s['aircraft']}")
     return s
 
 
@@ -821,7 +821,7 @@ def touch_for(screen: Screen, glass: Glass, action: str, sky: Sky, take_now):
         time.sleep(3.2)  # the beam come to rest over the name, before the splash goes
         return take_now()
     if action == "card":
-        # NASA 905 if it is in sight, else a plane near the middle well inside the glass, so its card has room.
+        # NASA 905 if it is in sight, else an aircraft near the middle well inside the glass, so its card has room.
         spots = [p for p in ui["planes"] if 60 < p["x"] < w - 60 and 120 < p["y"] < h - 160]
         spots.sort(key=lambda p: (p["id"] != NASA["hex"], p["kind"] not in ("airliner", "heavy"),
                                   math.hypot(p["x"] - w / 2, p["y"] - h / 2)))
@@ -839,7 +839,7 @@ def touch_for(screen: Screen, glass: Glass, action: str, sky: Sky, take_now):
         if not keys:
             return False
         if keys.get("route"):
-            glass.tap_key(keys["route"])  # the whole route once, and back to the plane: its line stays drawn
+            glass.tap_key(keys["route"])  # the whole route once, and back to the aircraft: its line stays drawn
             time.sleep(4)
             glass.tap_key(glass.ui()["follow_keys"]["plane"])
         time.sleep(75)  # once round the statue, for its track
@@ -933,7 +933,7 @@ def undo_touch(screen: Screen, glass: Glass, action: str):
     if ui.get("today"):
         glass.tap_key(ui["today"]["close"])
     if ui.get("card"):
-        glass.tap(ui["width"] // 2, 40)  # off the card and any plane: the card closes
+        glass.tap(ui["width"] // 2, 40)  # off the card and any aircraft: the card closes
         wait_for(lambda: not glass.ui().get("card"), 3, 0.3)
 
 
@@ -941,11 +941,11 @@ def write_page(screens: Path, columns: int = 3) -> Path:
     """screens.md beside the pictures' folder: for each board with pictures there, its scenes in a grid, each with its
     title and what it shows."""
     page = screens.parent / "screens.md"
-    lines = ["# What the screen shows", "",
-             "Pictures taken from the screens themselves (`tools/screenshots.py`, which asks a screen for what its "
-             "glass shows: `GET /api/screenshot`). The maps, airspace and weather are the real ones; the planes are "
-             "made up, so no real flight is shown, and the glass credits them as **simulated**. Back to the "
-             "[README](../README.md).", ""]
+    lines = ["# What the Skyscope shows", "",
+             "Pictures taken from the device displays (Skyscopes) (`tools/screenshots.py`, which asks a Skyscope for a "
+             "screenshot: `GET /api/screenshot`). The maps, airspace and weather are gathered from real sources; the "
+             "aircraft are made up; no real flight is shown and the Skyscope attributes them as **simulated**. Back to "
+             "the [README](../README.md).", ""]
     boards = [b for b in BOARDS.values() if any((screens / b[0] / f"{s.name}.png").exists() for s in SCENES)]
     if len(boards) > 1:
         lines += [" · ".join(f"[{title}](#{title.lower().replace(' ', '-').replace('.', '')})"
@@ -955,8 +955,8 @@ def write_page(screens: Path, columns: int = 3) -> Path:
         lines += [f"## {title}", ""]
         intro = f"Pictures of {about}."
         if folder == "p4":
-            intro += (" Its planes are those its own radio hears (**simulated radio**), but for a plane's card and "
-                      "a plane followed, which show what a receiver adds: the type and registration.")
+            intro += (" Its aircraft are those its own radio hears (**simulated radio**), but for the aircraft cards and "
+                      "followed aircraft, which show what a receiver adds: the type and registration.")
         lines += [intro, "", "<table>"]
         for i in range(0, len(shown), columns):
             lines.append("<tr>")
@@ -977,11 +977,11 @@ def board_of(screen: Screen) -> str:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("address", nargs="?", help="the screen's address (an IP or name.local)")
+    parser.add_argument("address", nargs="?", help="the Skyscope's address (an IP or name.local)")
     parser.add_argument("--board", choices=sorted(BOARDS), help="the board (else from its firmware)")
     parser.add_argument("--out", default=str(ROOT / "docs" / "screens"), help="where the boards' folders go")
     parser.add_argument("--only", default="", help="these scenes alone, by name, with commas between")
-    parser.add_argument("--port", type=int, default=8095, help="this machine's port for the screen's requests")
+    parser.add_argument("--port", type=int, default=8095, help="this machine's port for the Skyscope's requests")
     parser.add_argument("--list", action="store_true", help="the scenes, and nothing taken")
     parser.add_argument("--page", action="store_true", help="screens.md from the pictures there now, nothing taken")
     parser.add_argument("--round", action="store_true",
@@ -1007,7 +1007,7 @@ def main():
 
     screen = Screen(args.address)
     if wait_for(screen.up, 30, 1) is None:
-        raise SystemExit(f"No screen answers at {screen.base}")
+        raise SystemExit(f"No Skyscope answers at {screen.base}")
     status = screen.json("/api/status")[1]
     if status.get("divert") is None:
         raise SystemExit("This firmware has no test API (test_api: false)")
@@ -1025,7 +1025,7 @@ def main():
     out = screens / folder
     out.mkdir(parents=True, exist_ok=True)
     scenes = [s for s in SCENES if (not only or s.name in only) and (not s.boards or folder in s.boards)]
-    print(f"{BOARDS[board][1]}: {len(scenes)} scenes{', its planes from its radio' if has_radio else ''}")
+    print(f"{BOARDS[board][1]}: {len(scenes)} scenes{', its aircraft from its radio' if has_radio else ''}")
 
     saved = device_test.kept_settings(args.address)
     if saved.exists():
@@ -1033,7 +1033,7 @@ def main():
                          f"--restore ({saved})")
     status, original = screen.json("/api/settings")
     if status != 200:
-        raise SystemExit("The screen gave no settings")
+        raise SystemExit("The Skyscope gave no settings")
     saved.parent.mkdir(parents=True, exist_ok=True)
     saved.write_text(json.dumps(original))
 
@@ -1086,7 +1086,7 @@ def main():
             failed += 1
             return
         wait_drawn(screen, full, before)
-        # Long enough for the planes' tracks to grow behind them, the first time at a place.
+        # Long enough for the aircraft's tracks to grow behind them, the first time at a place.
         time.sleep(40 if fresh else 8)
         try:
             if not touch_for(screen, glass, scene.action, sky, lambda: take(screen, out, scene.name)):
@@ -1096,18 +1096,18 @@ def main():
             undo_touch(screen, glass, scene.action)
 
     try:
-        print("Sent here for every request (the screen restarts)")
+        print("Sent here for every request (the Skyscope restarts)")
         if not device_test.divert(screen, origin):
-            raise SystemExit(f"The screen did not come back sent here: can it reach {origin}?")
+            raise SystemExit(f"The Skyscope did not come back sent here: can it reach {origin}?")
         screen.json("/api/test", {"tally": "aside"})
         for scene in scenes:
             if not scene.after:
                 shoot(scene)
     finally:
         screen.json("/api/test", {"tally": "back"})
-        print("The real day's tally back, and the divert lifted (the screen restarts)")
+        print("The real day's tally back, and the divert lifted (the Skyscope restarts)")
         if not device_test.divert(screen, ""):
-            print("THE SCREEN IS STILL SENT HERE: power it off and on")
+            print("THE SKYSCOPE IS STILL SENT HERE: power it off and on")
             failed += 1
     try:
         for scene in scenes:
@@ -1115,7 +1115,7 @@ def main():
                 if (screen.json("/api/card")[1] or {}).get("mounted"):
                     shoot(scene)
                 else:
-                    print(f"{scene.name}: no map card in the screen; left out")
+                    print(f"{scene.name}: no map card in the Skyscope; left out")
     finally:
         if radio:
             radio.stop()

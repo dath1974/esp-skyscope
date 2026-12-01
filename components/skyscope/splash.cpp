@@ -1,8 +1,8 @@
-// The splash at the start: the screen's emblem (emblem.h), a radar scope whose beam is a propeller, turning to rest
-// while the screen joins its network and fetches its first map under it. On round glass the scope's rim is the glass's
+// The splash at the start: the Skyscope's emblem (emblem.h), a radar scope whose beam is a propeller, turning to rest
+// while the Skyscope joins its network and fetches its first map under it. On round glass the scope's rim is the glass's
 // own edge, its ticks all the way around the bezel; on a rectangle the scope sits over the name. A touch ends it
 // early (and is not the map's, which cannot be seen yet), and nothing waits for it: after a few seconds it fades into
-// whatever the screen has ready by then, and its memory goes back.
+// whatever the Skyscope has ready by then, and its memory goes back.
 #include "skyscope.h"
 
 #include "colors.h"
@@ -52,7 +52,7 @@ void Skyscope::start_splash_() {
   if (!splash_pixels_) return;
   const int64_t from = esp_timer_get_time();
   splash_emblem_ = std::make_unique<emblem::Emblem>();
-  // The screen's own colors; the propeller's shade is the emblem's.
+  // The Skyscope's own colors; the propeller's shade is the emblem's.
   emblem::Colors paint;
   paint.ground = colors::BACKGROUND, paint.scope = colors::ACCENT, paint.blade = colors::INK;
   paint.blip = colors::WARNING;
@@ -79,7 +79,7 @@ void Skyscope::start_splash_() {
   lv_obj_set_style_text_opa(splash_line_, LV_OPA_TRANSP, 0);
   if (round) {
     // The name and the version low in the scope, between the outer range ring and the ticks, clear of the blades at
-    // rest and of the planes the beam finds.
+    // rest and of the aircraft the beam finds.
     lv_obj_center(splash_canvas_);
     const int r = (int) radius;
     lv_obj_align(splash_name_, LV_ALIGN_CENTER, name_tall / 10, r * 72 / 100);
@@ -119,7 +119,7 @@ void Skyscope::splash_tick_(uint32_t now) {
     end_splash_();
     return;
   }
-  // Over whatever the screen has built since (the menu opens by itself on a screen with no place).
+  // Over whatever the Skyscope has built since (the menu opens by itself on a Skyscope with no place).
   stay_on_top_();
   // Out: the ground, the emblem and the words thin together, and what is under them shows through.
   const float out = ms <= HOLD_UNTIL_MS ? 1.0f : 1.0f - (float) (ms - HOLD_UNTIL_MS) / FADE_OUT_MS;

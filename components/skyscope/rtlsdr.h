@@ -4,7 +4,7 @@
 // radio.cpp runs it.
 //
 // Neither chip has a public datasheet. The registers and their values are those the osmocom rtl-sdr project found and
-// documented (librtlsdr, its r82xx tuner driver); the code that writes them is the screen's own.
+// documented (librtlsdr, its r82xx tuner driver); the code that writes them is the Skyscope's own.
 #include <usb/usb_host.h>
 
 #include <cstdint>
@@ -24,6 +24,8 @@ class Dongle {
   // Tuned to `hz` and sampling at `rate` a second, the tuner's gain fixed at `tenths` of a dB (its own automatic gain
   // for a negative one), the crystal corrected by `ppm`; its buffer emptied, so the stream starts afresh.
   bool tune(uint32_t hz, uint32_t rate, int tenths, int ppm);
+  // The tuner's gain changed while it streams, as tune() sets it: the radio's page and its setting turn it.
+  bool set_gain(int tenths);
   void close();
 
   usb_device_handle_t device() const { return dev_; }

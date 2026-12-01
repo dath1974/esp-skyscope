@@ -12,7 +12,7 @@
 
 #include <JPEGDEC.h>
 #include <PNGdec.h>
-// stb_image (copied here, NOTICE) for a plane's photo alone, when it is a progressive JPEG: JPEG only, from memory.
+// stb_image (copied here, NOTICE) for an aircraft's photo alone, when it is a progressive JPEG: JPEG only, from memory.
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
 #define STBI_NO_STDIO

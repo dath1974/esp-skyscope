@@ -1,7 +1,7 @@
 #pragma once
-// Touches without a finger, for tests on a real screen (POST /api/touch, probe.cpp): a gesture as the steps a finger
+// Touches without a finger, for tests on a real Skyscope (POST /api/touch, probe.cpp): a gesture as the steps a finger
 // takes (down here for so long, then there, then up), and a player that says where the finger is at any moment.
-// probe.cpp hands that to LVGL as an input device of its own, so a scripted touch reaches the screen the way a
+// probe.cpp hands that to LVGL as an input device of its own, so a scripted touch reaches the Skyscope the way a
 // finger's does: the same objects, events, long press and drag. Nothing here knows LVGL, so the tests run on a PC.
 #include <algorithm>
 #include <cstdint>

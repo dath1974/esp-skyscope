@@ -1,6 +1,6 @@
 #pragma once
-// The map under the planes: 256-pixel raster tiles in Web Mercator squares from a public tile server, fetched and
-// decoded on the screen itself. Which tiles a frame needs, at which zoom, and where each lands is worked out here, with
+// The map under the aircraft: 256-pixel raster tiles in Web Mercator squares from a public tile server, fetched and
+// decoded on the Skyscope itself. Which tiles a frame needs, at which zoom, and where each lands is worked out here, with
 // no network or decoder, so the tests run on a PC; http.cpp fetches and decode.cpp paints.
 #include <algorithm>
 #include <cmath>
@@ -29,7 +29,7 @@ constexpr int NIGHT_DIM_KEEP = 154;  // of 256: 60 %
 struct Source {
   const char *url;     // {z} {x} {y}
   int min_z, max_z;    // the zooms the server draws; a chart's are those it is sharp at
-  const char *credit;  // what the screen credits, as the server's terms ask
+  const char *credit;  // what the Skyscope credits, as the server's terms ask
   const char *labels = nullptr;  // a layer of place names over it (transparent PNG, same squares), where it has one
   const char *labels_credit = nullptr;  // what that layer credits, where it is not the map's own
   // A scan of a printed chart (the FAA's): its words are part of the chart, at the chart's scale, so its tiles are
@@ -97,7 +97,7 @@ inline const Source &source(const Settings &s) { return source(source_id(s)); }
 inline bool has_tiles(MapStyle style) { return style != RADAR; }
 // Whether the frame of `s` takes a layer of place names over its map.
 inline bool has_labels(const Settings &s) { return s.place_names && has_tiles(s.map) && source(s).labels; }
-// What the screen credits for the map of `s`: its own credit, and its layer of names' where that is another.
+// What the Skyscope credits for the map of `s`: its own credit, and its layer of names' where that is another.
 inline std::string credit(const Settings &s) {
   const Source &src = source(s);
   std::string out = src.credit;

@@ -69,7 +69,7 @@ test("an airport's identifier: the FAA's, else OpenStreetMap's tags, ICAO first"
   assert.equal(ident_of({}), '');
 });
 
-test('the firmware section says what the screen reports, and offers the install only when there is one', () => {
+test('the firmware section says what the Skyscope reports, and offers the install only when there is one', () => {
   // Made in the page's own context: copied into this one to compare.
   const fw = load('fw_words').fw_words, fw_words = s => ({ ...fw(s) });
   assert.deepEqual(fw_words({ version: '0.2.0', known: true, latest: '0.3.0', available: true }),
@@ -86,7 +86,7 @@ test('the firmware section says what the screen reports, and offers the install 
   assert.equal(fw_words({ version: '0.2.0', latest: '0.3.0', available: true, installing: true }).install, false);
 });
 
-test('the countdown reads as the screen writes it', () => {
+test('the countdown reads as the Skyscope writes it', () => {
   const { wait } = load('wait');
   assert.equal(wait(0), '0:00');
   assert.equal(wait(75), '1:15');
@@ -95,8 +95,8 @@ test('the countdown reads as the screen writes it', () => {
   assert.equal(wait(7260), '2 h 01 min');
 });
 
-test('every time zone in the list is one the screen reads', () => {
-  // The list's values and the browser-zone map's: POSIX strings the screen's parser takes (schedule.h, tested in
+test('every time zone in the list is one the Skyscope reads', () => {
+  // The list's values and the browser-zone map's: POSIX strings the Skyscope's parser takes (schedule.h, tested in
   // test_host.cpp); here only that each has a name and an offset, and that each mapped zone is in the list.
   const options = [...page.matchAll(/<option value="([^"]+)">/g)].map(m => m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
   const { IANA } = load('IANA');
@@ -110,7 +110,7 @@ test("the radio's words say what it is doing, and what it hears while it listens
                'Radio: No radio: plug in the stick');
   const listening = radio_words({ state: 'Listening at 1090 MHz', streaming: true, messages_per_s: 41.26, planes: 30,
                                   placed: 24, gain_db: 49.6, dropped_kb: 0 });
-  assert.equal(listening, 'Radio: Listening at 1090 MHz, 41.3 messages a second, 24 of 30 planes placed, gain 49.6 dB');
+  assert.equal(listening, 'Radio: Listening at 1090 MHz, 41.3 messages a second, 24 of 30 aircraft placed, gain 49.6 dB');
   assert.match(radio_words({ state: 'x', streaming: true, messages_per_s: 0, planes: 0, placed: 0, gain_db: -1,
                              dropped_kb: 12 }), /automatic gain, 12 KB of samples dropped$/);
 });
@@ -166,13 +166,13 @@ test("the day's tally is told in words", () => {
   assert.equal(stats_words({}, false), 'Nothing seen yet.');
   const day = { date: '2026-11-10', planes: 41, visits: 44, in_range: 3, busiest: 9, watched: 1, emergencies: 0,
     closest_nm: { name: 'UAL1', value: 1.2 }, highest_ft: { name: 'N1', value: 41000 }, fastest_kt: { name: 'N2', value: 512 } };
-  assert.equal(stats_words(day, false), '41 planes in range on 2026-11-10 (44 visits), 3 now, 9 at once at most. 1 watched.');
+  assert.equal(stats_words(day, false), '41 aircraft in range on 2026-11-10 (44 visits), 3 now, 9 at once at most. 1 watched.');
   assert.equal(records_words(day, false), 'Nearest: UAL1, 1.2 NM; highest: N1, 41000 ft; fastest: N2, 512 kt.');
   assert.equal(records_words(day, true), 'Nearest: UAL1, 2.2 km; highest: N1, 12497 m; fastest: N2, 948 km/h.');
   assert.equal(records_words({}, false), '');
 });
 
-test("the map card says what it is, shares out its space, and lists what the screen keeps", () => {
+test("the map card says what it is, shares out its space, and lists what the Skyscope keeps", () => {
   const { about_words, space_parts, legend_html, kept_words } =
     load('gb', 'kb', 'thousands', 'about_words', 'space_parts', 'legend_html', 'kept_words');
   const about = { maker: 'SanDisk', name: 'SD32G', kind: 'SDHC', made: 'April 2023', mhz: 40, lines: 4 };
@@ -192,7 +192,7 @@ test("the map card says what it is, shares out its space, and lists what the scr
   assert.equal(kept_words({ counted: true, maps: [], logs: 0 }), 'No map tiles on the card yet.');
   assert.equal(kept_words({ counted: true, logs: 3, log_kb: 96,
     maps: [{ label: 'Sectional', tiles: 12345, kb: 480 * 1024 }, { label: 'OSM', tiles: 1, kb: 32 }] }),
-    'Sectional: 12,345 tiles, 480 MB\nOSM: 1 tile, 32 KB\nLog of the planes seen: 3 days, 96 KB');
+    'Sectional: 12,345 tiles, 480 MB\nOSM: 1 tile, 32 KB\nLog of the aircraft seen: 3 days, 96 KB');
 });
 
 test("the page's parts are the menu's groups, in the menu's order", () => {
@@ -218,7 +218,7 @@ test('a factory reset is asked for first, and the tour is a setting', () => {
   assert.match(script, /\$\('tour'\)\.onclick=.*body:'\{"tour":true\}'/);
 });
 
-test('the sound shows only on a screen with a speaker, and its buttons play on it', () => {
+test('the sound shows only on a Skyscope with a speaker, and its buttons play on it', () => {
   assert.match(page, /<section id="sound" style="display:none"><h2>Sound<\/h2>/);
   assert.match(script, /\$\('sound'\)\.style\.display=s\.speaker\?'':'none'/);
   assert.match(script, /fetch\('api\/sound',\{method:'POST'.*body:JSON\.stringify\(\{cue:b\.dataset\.cue\}\)/);
@@ -231,7 +231,7 @@ test('the sound shows only on a screen with a speaker, and its buttons play on i
     assert.match(script, new RegExp(`const BOOL=\\[[^\\]]*'${key}'`), key);
 });
 
-test('the settings for the screen off are read and saved, its pace and waking only while it asks for planes', () => {
+test('the settings for the screen off are read and saved, its pace and waking only while it asks for aircraft', () => {
   assert.match(script, /const NUM=\[[^\]]*'sleep_refresh_s'/);
   for (const key of ['sleep_poll', 'alert_wake', 'alert_awake'])
     assert.match(script, new RegExp(`const BOOL=\\[[^\\]]*'${key}'`), key);
@@ -241,7 +241,7 @@ test('the settings for the screen off are read and saved, its pace and waking on
   assert.match(script, /function offpoll\(\)\{\$\('offpoll'\)\.style\.display=\$\('sleep_poll'\)\.checked/);
 });
 
-test("the phosphor's swatches are the screen's named ones, and a color of one is kept by its name", () => {
+test("the phosphor's swatches are the Skyscope's named ones, and a color of one is kept by its name", () => {
   const colors = readFileSync(new URL('../components/skyscope/colors.h', import.meta.url), 'utf8');
   const named = Object.fromEntries([...colors.matchAll(/\{"(\w+)", \{0x[0-9A-F]{6}, 0x([0-9A-F]{6}), 0x[0-9A-F]{6}\}\}/g)]
     .map(m => [m[1], '#' + m[2].toLowerCase()]));
@@ -250,7 +250,32 @@ test("the phosphor's swatches are the screen's named ones, and a color of one is
   assert.deepEqual({ ...PHOSPHORS }, named);
   assert.equal(tint_named('#FFB000'), 'amber');
   assert.equal(tint_named('#ff66cc'), '#ff66cc');
-  // The settings go to the screen through the hidden field the swatches and the picker fill.
+  // The settings go to the Skyscope through the hidden field the swatches and the picker fill.
   assert.match(page, /<input type="hidden" id="tint" name="tint">/);
   assert.match(page, /<input type="color" id="tint_pick"/);
+});
+
+test("the radio's gains are the tuner's, as hearing.h makes them, and show only with a radio", () => {
+  const hearing = readFileSync(new URL('../components/skyscope/hearing.h', import.meta.url), 'utf8');
+  const steps = name => hearing.match(new RegExp(`${name}\\[16\\] = \\{([^}]+)\\}`))[1].split(',').map(Number);
+  const lna = steps('LNA_STEPS'), mix = steps('MIXER_STEPS');
+  // hearing.h steps_for, for every gain asked for.
+  const made = asked => {
+    let total = 0, l = 0, m = 0;
+    for (let i = 0; i < 15; ++i) {
+      if (total >= asked) break;
+      total += lna[++l];
+      if (total >= asked) break;
+      total += mix[++m];
+    }
+    return total;
+  };
+  const gains = [];
+  for (let a = 0; a <= 496; ++a) { const g = made(a); if (g <= 496 && gains.at(-1) !== g) gains.push(g); }
+  const html = page.slice(page.indexOf('<select id="radio_gain"'));
+  const offered = [...html.slice(0, html.indexOf('</select>')).matchAll(/<option value="(-?\d+)">/g)].map(m => Number(m[1]));
+  assert.deepEqual(offered, [-1, ...gains.reverse()]);
+  assert.match(script, /const NUM=\[[^\]]*'radio_gain'/);
+  assert.match(script, /\$\('radio_part'\)\.hidden=!s\.radio/);
+  assert.match(page, /<div id="radio_part" hidden>/);
 });

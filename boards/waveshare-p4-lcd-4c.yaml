@@ -4,7 +4,7 @@
 # package (esp32_p4_wifi6_touch_lcd_xc, shared with the 3.4-inch 3.4C) and of the ESP-Hosted link every Waveshare P4
 # board uses.
 #
-# The board's hardware and sizes only; what the screen does is components/skyscope.
+# The board's hardware and sizes only; what the Skyscope does is components/skyscope.
 
 substitutions:
   # 720 pixels across a 4-inch circle.
@@ -33,7 +33,7 @@ esp32:
     version: recommended
     advanced:
       assertion_level: SILENT
-      # Built for speed, not size: there is room for it (two firmwares of 7.75 MB each), and the map's planes are
+      # Built for speed, not size: there is room for it (two firmwares of 7.75 MB each), and the map's aircraft are
       # drawn faster.
       compiler_optimization: PERF
       loop_task_stack_size: 16384
@@ -41,7 +41,7 @@ esp32:
     # cache that the flash and the PSRAM share: with it off, the panel's frame could not be read from the PSRAM and
     # the glass flashed through the whole of an update.
     # The cache reads the PSRAM 128 bytes at a time, not 64: the map is drawn from long rows of pixels there, and a
-    # frame of planes over it takes up to a fifth less time. A cache of 256 KB (not 128) took up to a quarter off
+    # frame of aircraft over it takes up to a fifth less time. A cache of 256 KB (not 128) took up to a quarter off
     # again, but its 128 KB more come out of the internal RAM that the radio and the card need too.
     sdkconfig_options:
       CONFIG_SPIRAM_XIP_FROM_PSRAM: y
@@ -119,7 +119,7 @@ lvgl:
   buffer_size: 100%
   log_level: WARN
   default_font: font_label
-  # One empty page: the screen builds what it shows in C++ (components/skyscope).
+  # One empty page: the Skyscope builds what it shows in C++ (components/skyscope).
   pages:
     - id: main_page
       bg_color: 0x000000
@@ -128,12 +128,12 @@ font:
   - {file: "gfonts://Roboto Condensed@500", id: font_small, size: "${FONT_SMALL_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
   - {file: "gfonts://Roboto Condensed@500", id: font_label, size: "${FONT_LABEL_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
   - {file: "gfonts://Roboto@500", id: font_title, size: "${FONT_TITLE_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
-  # The screen's name on the splash at the start: its own letters only, large.
+  # The Skyscope's name on the splash at the start: its own letters only, large.
   - {file: "gfonts://Roboto@700", id: font_splash, size: "${FONT_SPLASH_PX}", glyphs: "SKYCOPE", bpp: 4}
 
 # The speaker port (a 2-pin MX1.25 beside the USB-A port): an ES8311 codec on the touch bus, fed over I2S, and an
 # NS4150B amplifier that GPIO53 turns on, as Waveshare's board support has them. The codec runs at 48 kHz, 16-bit mono,
-# and a mixer feeds it from three sources: the screen's own sounds (components/skyscope/sound.h), and Home Assistant's
+# and a mixer feeds it from three sources: the Skyscope's own sounds (components/skyscope/sound.h), and Home Assistant's
 # announcements and media, each resampled to 48 kHz.
 audio_dac:
   - platform: es8311
@@ -150,12 +150,26 @@ i2s_audio:
     i2s_bclk_pin: GPIO12
     i2s_mclk_pin: GPIO13
 
+# The amplifier is on only while something plays. Left on, its switching hissed into the radio beside it: a dongle
+# resting on the speaker's case heard no aircraft at all.
 switch:
   - platform: gpio
     id: amplifier
     pin: GPIO53
-    restore_mode: ALWAYS_ON
+    restore_mode: ALWAYS_OFF
     internal: true
+
+# On as soon as any of the mixer's sources starts (before the sound reaches the codec, so a tap's click is not lost),
+# and off once the codec has stopped, half a second after the last sound.
+interval:
+  - interval: 5ms
+    then:
+      - lambda: |-
+          const bool playing = !id(sounds).is_stopped() || !id(announcements_in).is_stopped() ||
+                               !id(media_in).is_stopped() || !id(codec_out).is_stopped();
+          if (playing != id(amplifier).state) {
+            if (playing) id(amplifier).turn_on(); else id(amplifier).turn_off();
+          }
 
 speaker:
   - platform: i2s_audio
@@ -173,7 +187,7 @@ speaker:
     num_channels: 1
     task_stack_in_psram: true
     source_speakers:
-      # The screen's own: its buffer holds half a second, as a slow pass of the loop may come between two pieces.
+      # The Skyscope's own: its buffer holds half a second, as a slow pass of the loop may come between two pieces.
       - id: sounds
         buffer_duration: 500ms
       - id: announcements_in
@@ -187,7 +201,7 @@ speaker:
     output_speaker: media_in
     task_stack_in_psram: true
 
-# The speaker in Home Assistant: its announcements (text to speech) and whatever it plays. Its volume is the screen's
+# The speaker in Home Assistant: its announcements (text to speech) and whatever it plays. Its volume is the Skyscope's
 # own: volume_min and volume_max are sound.h's CODEC_LOW and CODEC_HIGH, so a percentage is as loud from either side.
 media_player:
   - platform: speaker
@@ -217,17 +231,17 @@ skyscope:
   brightness_output: backlight
   # The GT9271 tracks several fingers: pinch to zoom, two fingers to pan.
   touchscreen_id: touch
-  # The glass is a circle: what the screen shows stays inside it.
+  # The glass is a circle: what the Skyscope shows stays inside it.
   round: true
   coprocessor_update_id: coprocessor
   # An RTL-SDR stick (the FlightAware Pro Stick Plus, or any with an R820T or R820T2 tuner) on the board's USB-A port:
   # "Radio" among the sources. The Pro Stick Plus has its own filter and amplifier; a lower gain suits a stick that is
-  # swamped by planes close by.
+  # swamped by aircraft close by.
   radio:
     gain: 49.6
   # The TF slot, for the map card: slot 0 of the SD/MMC host (its own pins, GPIO 39 to 44, four data lines), powered
   # by the P4's LDO channel 4, as Waveshare's board support does it. Slot 1 of the same host is the Wi-Fi chip's.
-  # The speaker's sounds (an alert's chime, a click), and the media player whose volume is the screen's.
+  # The speaker's sounds (an alert's chime, a click), and the media player whose volume is the Skyscope's.
   speaker: sounds
   media_player: player
   card:
