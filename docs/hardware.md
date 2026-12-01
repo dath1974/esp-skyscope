@@ -7,6 +7,7 @@ The boards the Skyscope runs on, and what is particular to each. Back to the [RE
 | Waveshare ESP32-S3-Touch-AMOLED-2.41 (Rev 2.0) | `boards/waveshare-amoled-241.yaml` (the default) |
 | Waveshare ESP32-S3-Touch-LCD-2.8B (Rev 1.1, 480 × 640) | `boards/waveshare-lcd-28b.yaml` |
 | Waveshare ESP32-P4-WIFI6-Touch-LCD-4C (round, 720 × 720) | `boards/waveshare-p4-lcd-4c.yaml` |
+| Waveshare ESP32-P4-NANO with the 10.1-DSI-TOUCH-A (800 × 1280) | `boards/waveshare-p4-nano-101.yaml` |
 
 `skyscope.yaml` builds the board its `board` substitution names: `esphome -s board waveshare-p4-lcd-4c run
 skyscope.yaml`, or `make firmware BOARD=waveshare-p4-lcd-4c`. A release publishes each board's firmware separately,
@@ -51,7 +52,7 @@ out, and its menu and web page show no sound settings.
 
 ### The Skyscope's own radio (ESP32-P4)
 
-An RTL-SDR stick in the P4 board's USB-A port makes the Skyscope a receiver of its own: the FlightAware Pro Stick Plus,
+An RTL-SDR stick in a P4 board's USB-A port makes the Skyscope a receiver of its own: the FlightAware Pro Stick Plus,
 or any stick with an RTL2832U and an R820T or R820T2 tuner. The Skyscope tunes it to 1090 MHz and decodes the aircraft
 itself, as dump1090 does on a computer. It appears among the sources as **USB radio** on the glass and **This
 Skyscope's radio (USB stick)** on the web page (only on a Skyscope built with one), and the web page's status shows its
@@ -75,6 +76,22 @@ once that is set (the menu, the web page, or the radio's page on the glass), the
 The radio has not yet run on a real board. The decoding is tested on a PC against samples built from published example
 messages. Aircraft on the ground are placed from the Skyscope's own place, so they are right only with the place set to
 where the Skyscope is. Aircraft without ADS-B have no position and are not shown.
+
+## Waveshare P4 NANO 10.1
+
+The ESP32-P4-NANO behind Waveshare's 10.1-DSI-TOUCH-A: the 4C's chips (an ESP32-P4 with 32 MB of
+PSRAM, and an ESP32-C6 for Wi-Fi, updated at start as above) behind a 10.1-inch 800 × 1280 panel.
+The speaker, the map card's slot and the USB-A port for the radio are wired as on the 4C, so all of
+the above holds for it too. The NANO's Ethernet port is not used: the Skyscope joins a network over
+Wi-Fi. As on the 4C, the board file is for production P4 silicon (v3); early NANO boards came with
+engineering samples (`chip revision: v1.x` in the boot log), which need `engineering_sample: true`
+and a build of their own.
+
+The panel's backlight is not a pin's but a small chip's on the display, on the touch bus at 0x45,
+which takes the brightness in its register 0x96, as Waveshare's board support does it. The panel
+stands up (800 across); Waveshare's own demos turn it upside down, which the Rotation setting does
+at little cost, while 90° or 270° (landscape) turn every frame in software, twice the pixels of the
+4C's.
 
 ## The map card's slot
 

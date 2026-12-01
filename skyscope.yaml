@@ -1,5 +1,5 @@
-# Skyscope on a Waveshare ESP32-S3-Touch-AMOLED-2.41, ESP32-S3-Touch-LCD-2.8B or ESP32-P4-WIFI6-Touch-LCD-4C (the
-# board, below). Flash it once over USB (esphome run skyscope.yaml, or the prebuilt firmware with ESPHome Web); after
+# Skyscope on a Waveshare ESP32-S3-Touch-AMOLED-2.41, ESP32-S3-Touch-LCD-2.8B, ESP32-P4-WIFI6-Touch-LCD-4C or
+# ESP32-P4-NANO with the 10.1-DSI-TOUCH-A (the board, below). Flash it once over USB (esphome run skyscope.yaml, or the prebuilt firmware with ESPHome Web); after
 # that it updates over Wi-Fi, from a build of your own (esphome run) or from the project's releases, which its web page
 # offers when a new one is out.
 #
@@ -16,8 +16,8 @@ substitutions:
   # offered them: remove the update: block and the skyscope: block's update_id.
   releases: https://dath1974.github.io/esp-skyscope
   # The board, one of boards/*.yaml: waveshare-amoled-241 (ESP32-S3, 2.41-inch AMOLED), waveshare-lcd-28b
-  # (ESP32-S3, 2.8-inch LCD) or waveshare-p4-lcd-4c (ESP32-P4, round 4-inch LCD). Build another with
-  # `esphome -s board <name> ...` or `make firmware BOARD=<name>`.
+  # (ESP32-S3, 2.8-inch LCD), waveshare-p4-lcd-4c (ESP32-P4, round 4-inch LCD) or waveshare-p4-nano-101 (ESP32-P4,
+  # 10.1-inch LCD). Build another with `esphome -s board <name> ...` or `make firmware BOARD=<name>`.
   board: waveshare-amoled-241
 
 esphome:

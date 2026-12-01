@@ -105,7 +105,7 @@ on your network at their usual pace.
 
 **Rotation** is in the settings (the Skyscope restarts to turn). 0° is the panel's own way up and the cheapest to draw,
 since every other angle turns each frame in software. On the AMOLED 2.41 and the LCD 2.8B, 0° is portrait and 90°
-landscape; on the round 4C, 0° keeps the USB ports at the bottom.
+landscape; on the round 4C, 0° keeps the USB ports at the bottom; on the 10.1-inch NANO, 0° is portrait.
 
 ## The tour
 
@@ -310,7 +310,8 @@ heard of those online, and the farthest placed are what tell one setup from anot
 
 ## Sound
 
-The P4 4C has a speaker port (a 2-pin MX1.25 connector); with a small speaker plugged in, the Skyscope has sounds:
+The P4 boards (the 4C and the NANO) have a speaker port (a 2-pin MX1.25 connector); with a small speaker plugged in,
+the Skyscope has sounds:
 
 - **A chime for each alert**: two notes up for a watched aircraft, one low note for an aircraft close by, and for an
   emergency a sound by its squawk: a klaxon for 7500 (hijack), a falling pair of notes three times for 7600 (lost
@@ -338,7 +339,7 @@ Assistant gives it a key of its own. It then has:
   and **Followed aircraft** (looking, live, lost, landed or gave_up).
 - **Alert**, an event of type `watched`, `emergency` or `overhead` (an aircraft close by) for each alert, with its words
   in **Last alert**: an automation can send them to a phone.
-- **Speaker**, on the P4 4C: a media player for announcements (text to speech) and media, whose volume is the
+- **Speaker**, on the P4 boards: a media player for announcements (text to speech) and media, whose volume is the
   Skyscope's ([above](#sound)).
 - **Screen**, to turn the screen off and on, and **Brightness**.
 - **Firmware**, the update the web page offers.
