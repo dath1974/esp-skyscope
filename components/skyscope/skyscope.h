@@ -53,6 +53,7 @@
 #include "feed.h"
 #include "firmware.h"
 #include "follow.h"
+#include "trip.h"
 #include "keyboard.h"
 #include "networks.h"
 #include "offline.h"
@@ -200,6 +201,8 @@ class Skyscope : public Component,
   void follow_aircraft(const std::string &id);
   // The calendar's next flight (calendar.h) in words, "UA1234 Tue 14:05"; "" for none or no calendar.
   std::string next_flight();
+  // The last flight followed and its times (trip.h), as the box on the glass says them; "" for none.
+  std::string last_flight();
   bool screen_on() const { return !asleep_; }
   void set_screen_on(bool on);
   int brightness() const { return settings_.brightness; }
@@ -313,11 +316,19 @@ class Skyscope : public Component,
     // did not), when it was last read (Unix seconds, 0 never), how many events it had and whether it was a calendar.
     struct Calendar {
       std::vector<calendar::Leg> legs;
+      calendar::Entries entries;  // every event about now, for the calendar's view (calpage.cpp)
       std::string error;
       uint32_t read_at = 0;
       size_t events = 0;
     } calendar;
     uint32_t calendar_rev = 0;
+    // loop -> web: the last flight followed and its times (trip.h), its words as the box shows them, and whether the
+    // box and its key are on the glass.
+    struct Trip {
+      trip::Trip trip;
+      trip::Lines lines;
+      bool box = false, key = false;
+    } trip;
     // loop -> worker: the aircraft picked on the glass, for the route on its card; worker -> loop: that route.
     follow::RouteAsk route_ask;
     uint32_t route_ask_rev = 0;
@@ -512,6 +523,29 @@ class Skyscope : public Component,
   void open_today_();
   void refresh_today_();
   void close_today_();
+  // The calendar (calpage.cpp): a page of its own, and on a big glass beside the map (settings.h calendar_panel), each a
+  // day's, a week's or a month's view of the events the worker read (calendar.h entries).
+  struct CalendarView {
+    lv_obj_t *box = nullptr, *title = nullptr, *body = nullptr, *tabs[3] = {}, *close = nullptr;
+    bool panel = false;  // the one beside the map, else the page
+    int view = 0;        // 0 a day, 1 a week, 2 a month
+    int64_t day = 0;     // the day shown, or one of the week or month shown (days from 1970); 0 for today
+    int64_t grid_first = 0;  // the month's first day on its grid, for a tap on a day
+    std::string drawn;   // what it was last drawn for: drawn again only when that changes
+  };
+  CalendarView cal_page_, cal_panel_;
+  calendar::Entries entries_;  // the loop's copy of the worker's
+  uint32_t entries_rev_{0};
+  uint32_t calendar_read_at_{0};
+  std::string calendar_error_;
+  void open_calendar_();
+  void close_calendar_();
+  void build_calendar_(CalendarView &v, lv_obj_t *box);
+  void draw_calendar_(CalendarView &v);
+  void calendar_key_(lv_obj_t *key, const CalendarView &v, int code);
+  void calendar_action_(intptr_t code);
+  void refresh_calendar_();
+  void build_calendar_panel_();
   // The radio's page on the glass (radiopage.cpp), on a Skyscope with a radio: the menu's Radio opens it.
   void open_radio_page_();
   void refresh_radio_page_();
@@ -569,6 +603,7 @@ class Skyscope : public Component,
   void card_json_(JsonObject out, const Shared::Card &c) const;
   // The calendar's flights for /api/status (calendar.h), under lock_: never its address.
   void calendar_json_(JsonObject out) const;
+  void trip_json_(JsonObject out) const;
   // Off a network, a Skyscope with a radio shows the radar from it alone (offline.h). shown_ is settings_ as the glass
   // shows them: the same, or offline::shown of them. Drawing goes by shown_; what is saved and edited is settings_.
   // Following an aircraft (follow.h) moves the view's middle with it, and so shown_ is follow::shown of them too.
@@ -664,6 +699,32 @@ class Skyscope : public Component,
   size_t route_points_{0};  // the route's points on the glass in the last overlay, for the test API
   void follow_picked_();  // the card's Follow, or Stop following, for the aircraft picked
   lv_obj_t *card_follow_{nullptr};
+  // The flight's times (trip.h): the last flight followed, when its box and key show, the follow it was last brought up
+  // to date for, and what was last kept in flash of it (its ETA left out: it changes every few seconds).
+  trip::Trip trip_;
+  trip::Showing trip_showing_;
+  std::string trip_follow_;
+  std::string trip_saved_;
+  bool trip_loaded_{false};
+  ESPPreferenceObject trip_pref_;
+  void trip_tick_(uint32_t now);  // brought up to date: begun, updated, ended; its box and key shown or hidden
+  void load_trip_();
+  void save_trip_();
+  void recall_trip_();   // the key, or the menu's Last flight: the box again
+  void dismiss_trip_();  // a tap on the box: it goes, the key in its place
+  void refresh_trip_();  // the box's words, and the box and key shown as they should be
+  void place_follow_keys_(int bottom);  // the keys' foot `bottom` up from the glass's
+  void build_trip_box_(lv_obj_t *screen);
+  int trip_box_height_{0}, follow_keys_bottom_{-1};
+  bool trip_key_shown_{false};
+  lv_obj_t *trip_box_{nullptr}, *trip_title_{nullptr}, *trip_out_{nullptr}, *trip_in_{nullptr}, *trip_key_{nullptr};
+  lv_point_precise_t trip_hands_[3]{};
+  void draw_trip_symbol_(lv_obj_t *key, int side);
+  // On a big glass with the calendar beside it (calpage.cpp), the map and everything on it lie in glass_root_, the
+  // map's part of the screen (width_ by height_ from its top left); else glass_root_ is the screen. The screen's own
+  // size, after its turn.
+  lv_obj_t *glass_root_{nullptr};
+  int screen_width_{0}, screen_height_{0};
   ESPPreferenceObject pref_;
   uint32_t save_at_{0};
   bool save_pending_{false};

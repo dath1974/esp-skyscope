@@ -943,7 +943,7 @@ void Skyscope::worker_() {
     if (!calendar_for.empty() && connected && !updating && unix_now() && (int32_t) (millis() - calendar_due) >= 0) {
       schedule::Zone home;
       schedule::parse(saved.timezone, home);
-      calendar::Reader reader(unix_now(), home, calendar_airline_for);
+      calendar::Reader reader(unix_now(), home, calendar_airline_for, true);  // every event too, for its view
       const uint32_t began = millis();
       const http::Result r = http::get_stream(
           calendar::fetch_url(calendar_for), [&](const char *data, size_t size) { reader.feed(data, size); },
@@ -955,8 +955,8 @@ void Skyscope::worker_() {
       if (error.empty()) {
         calendar_wait = 0;
         calendar_due = millis() + CALENDAR_EVERY_MS;
-        ESP_LOGI(TAG, "Calendar: %u events, %u flights about now, read in %u ms", (unsigned) reader.events(),
-                 (unsigned) legs.size(), (unsigned) (millis() - began));
+        ESP_LOGI(TAG, "Calendar: %u events, %u about now, %u flights, read in %u ms", (unsigned) reader.events(),
+                 (unsigned) reader.entries().size(), (unsigned) legs.size(), (unsigned) (millis() - began));
       } else {
         calendar_wait = std::min(CALENDAR_EVERY_MS, calendar_wait ? calendar_wait * 2 : CALENDAR_RETRY_FIRST_MS);
         calendar_due = millis() + calendar_wait;
@@ -966,6 +966,7 @@ void Skyscope::worker_() {
       // A failed reading keeps the flights already read: a calendar out of reach a while is no reason to drop them.
       if (error.empty()) {
         shared_.calendar.legs = std::move(legs);
+        shared_.calendar.entries = std::move(reader.entries());
         shared_.calendar.read_at = unix_now();
         shared_.calendar.events = reader.events();
       }

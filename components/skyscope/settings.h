@@ -49,6 +49,10 @@ inline bool radio_fitted = false;
 // Whether this Skyscope has a speaker of its own (the `speaker:` of its YAML), set once as it starts. Without one the
 // sound settings are kept but never shown: the menu and the web page leave them out.
 inline bool speaker_fitted = false;
+// Whether this Skyscope's glass is big enough to give part of it to the calendar (calpage.cpp): its shorter side 800
+// pixels or more (the 10.1-inch screen), set once as it starts. Smaller glass shows the calendar as a page only.
+constexpr int BIG_GLASS_PX = 800;
+inline bool big_glass = false;
 // The radar's phosphors offered by name (colors.h PHOSPHORS), by their glow; any other color may be chosen too.
 inline constexpr uint32_t GREEN = colors::PHOSPHORS[0].tint.glow, AMBER = colors::PHOSPHORS[1].tint.glow,
                           BLUE = colors::PHOSPHORS[2].tint.glow, WHITE = colors::PHOSPHORS[3].tint.glow;
@@ -57,6 +61,9 @@ enum MarkerKind : uint8_t { MARKER_DOT, MARKER_ARROW, MARKER_PLANE, MARKER_TYPE 
 inline constexpr Names<4> MARKERS{{"dot", "arrow", "plane", "type"}};
 enum LabelKind : uint8_t { LABEL_AUTO, LABEL_NONE, LABEL_CALLSIGN, LABEL_ALTITUDE, LABEL_FULL, LABEL_SCOPE };
 inline constexpr Names<6> LABELS{{"auto", "none", "callsign", "altitude", "full", "scope"}};
+// The calendar kept on part of a big glass, and its view: none, a day's, a week's or a month's.
+enum CalendarPanel : uint8_t { PANEL_OFF, PANEL_DAY, PANEL_WEEK, PANEL_MONTH };
+inline constexpr Names<4> PANELS{{"off", "day", "week", "month"}};
 inline constexpr Names<6> WATCH_COLORS{{"red", "orange", "amber", "green", "blue", "purple"}};
 
 inline constexpr int RANGES_NM[] = {2, 3, 5, 8, 10, 15, 20, 30, 40, 60, 80, 120, 160, 250};
@@ -129,6 +136,10 @@ struct Settings {
   std::string calendar_airline;
   std::string calendar_follow;
   uint32_t calendar_last = 0;
+  // The flight's times (trip.h): how long its box stays after it lands, and the Last flight key after the box has gone,
+  // in minutes; 0 for until dismissed, and for always.
+  int flight_box_min = 30;
+  int flight_key_min = 60;
   // The followed aircraft's own label, whatever the others' are: a controller's data block unless chosen otherwise.
   LabelKind follow_label = LABEL_SCOPE;
   // Minutes of the followed aircraft's track, 0 for its whole flight since it was found.
@@ -137,6 +148,9 @@ struct Settings {
   // 0 while it has not: what the Own range key goes back to, and the range again once following stops.
   int own_range_nm = 0;
   // The screen.
+  // The calendar on part of a big glass (big_glass), the map on the rest: turning it on or off restarts the Skyscope,
+  // as another way up does, as the map is then laid out anew.
+  CalendarPanel calendar_panel = PANEL_OFF;
   int rotation = 0;  // degrees: 0, 90, 180 or 270; 0 is the panel's own way up and the cheapest, as nothing is turned
   bool metric = false;
   int brightness = 80;
@@ -299,9 +313,12 @@ inline void to_json(const Settings &s, JsonObject o, bool secrets = false) {
   o["calendar_airline"] = s.calendar_airline;
   o["calendar_follow"] = s.calendar_follow;
   o["calendar_last"] = s.calendar_last;
+  o["flight_box_min"] = s.flight_box_min;
+  o["flight_key_min"] = s.flight_key_min;
   o["follow_label"] = LABELS[s.follow_label];
   o["follow_track_min"] = s.follow_track_min;
   o["own_range_nm"] = s.own_range_nm;
+  o["calendar_panel"] = PANELS[s.calendar_panel];
   o["rotation"] = s.rotation;
   o["metric"] = s.metric;
   o["brightness"] = s.brightness;
@@ -505,9 +522,12 @@ inline bool apply(JsonObjectConst o, Settings &s, std::string &error) {
     if (!v.is<uint32_t>()) return fail("calendar_last");
     n.calendar_last = v.as<uint32_t>();
   }
+  if (!number("flight_box_min", n.flight_box_min, 0, 1440)) return fail("flight_box_min");
+  if (!number("flight_key_min", n.flight_key_min, 0, 10080)) return fail("flight_key_min");
   if (!choice("follow_label", n.follow_label, LABELS)) return fail("follow_label");
   if (!number("follow_track_min", n.follow_track_min, 0, 1440)) return fail("follow_track_min");
   if (!number("own_range_nm", n.own_range_nm, 0, MAX_RANGE_NM)) return fail("own_range_nm");
+  if (!choice("calendar_panel", n.calendar_panel, PANELS)) return fail("calendar_panel");
   if (!number("rotation", n.rotation, 0, 270) || n.rotation % 90) return fail("rotation");
   if (!flag("metric", n.metric)) return fail("metric");
   if (!number("brightness", n.brightness, 0, 100)) return fail("brightness");

@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "follow.h"
+#include "psram.h"
 #include "schedule.h"
 
 namespace sky::calendar {
@@ -364,6 +365,187 @@ inline std::string flight_in(const std::string &text, bool &known, const std::st
   return airline + number;
 }
 
+// ---- An event that repeats (RRULE, RFC 5545): the days it falls on.
+
+// A rule read: how often, every how many, how many times or until when, and on which days.
+struct Rule {
+  enum Freq : uint8_t { NONE, DAILY, WEEKLY, MONTHLY, YEARLY } freq = NONE;
+  int interval = 1, count = 0;  // count 0: no count
+  bool has_until = false, until_utc = false, until_date = false;
+  int64_t until = 0;            // wall clock (UTC when until_utc)
+  std::vector<std::pair<int, int>> by_day;  // (n, weekday 0 Sunday): n 0 for every one, 2 the second, -1 the last
+  std::vector<int> by_month_day, by_month;
+  int week_start = 1;  // Monday, as RFC 5545 has it unless WKST says otherwise
+};
+inline Rule read_repeat(const std::string &text) {
+  static const char *const DAYS[] = {"SU", "MO", "TU", "WE", "TH", "FR", "SA"};
+  Rule r;
+  auto day_of = [&](const std::string &two) {
+    for (int i = 0; i < 7; ++i)
+      if (two == DAYS[i]) return i;
+    return -1;
+  };
+  size_t at = 0;
+  while (at < text.size()) {
+    size_t end = text.find(';', at);
+    if (end == std::string::npos) end = text.size();
+    std::string part = text.substr(at, end - at);
+    at = end + 1;
+    for (char &c : part) c = (char) std::toupper((unsigned char) c);
+    const size_t eq = part.find('=');
+    if (eq == std::string::npos) continue;
+    const std::string key = part.substr(0, eq), value = part.substr(eq + 1);
+    auto list = [&](auto each) {
+      size_t from = 0;
+      while (from <= value.size()) {
+        size_t to = value.find(',', from);
+        if (to == std::string::npos) to = value.size();
+        if (to > from) each(value.substr(from, to - from));
+        from = to + 1;
+      }
+    };
+    if (key == "FREQ") {
+      r.freq = value == "DAILY" ? Rule::DAILY : value == "WEEKLY" ? Rule::WEEKLY : value == "MONTHLY" ? Rule::MONTHLY
+             : value == "YEARLY" ? Rule::YEARLY : Rule::NONE;
+    } else if (key == "INTERVAL") {
+      r.interval = std::max(1, std::atoi(value.c_str()));
+    } else if (key == "COUNT") {
+      r.count = std::max(0, std::atoi(value.c_str()));
+    } else if (key == "UNTIL") {
+      r.has_until = read_time(value, r.until, r.until_utc, r.until_date);
+    } else if (key == "WKST") {
+      if (day_of(value) >= 0) r.week_start = day_of(value);
+    } else if (key == "BYDAY") {
+      list([&](const std::string &d) {
+        if (d.size() < 2 || day_of(d.substr(d.size() - 2)) < 0) return;
+        r.by_day.push_back({std::atoi(d.substr(0, d.size() - 2).c_str()), day_of(d.substr(d.size() - 2))});
+      });
+    } else if (key == "BYMONTHDAY") {
+      list([&](const std::string &d) {
+        const int n = std::atoi(d.c_str());
+        if (n != 0 && n >= -31 && n <= 31) r.by_month_day.push_back(n);
+      });
+    } else if (key == "BYMONTH") {
+      list([&](const std::string &d) {
+        const int n = std::atoi(d.c_str());
+        if (n >= 1 && n <= 12) r.by_month.push_back(n);
+      });
+    }
+  }
+  return r;
+}
+
+// The days (from 1970) of month `m` of year `y` that `r`'s BYDAY or BYMONTHDAY pick, or `day` alone for neither.
+inline std::vector<int64_t> days_of_month(const Rule &r, int y, int m, int day) {
+  std::vector<int64_t> out;
+  const int dim = days_in_month(y, m);
+  const int64_t first = days_from_civil(y, m, 1);
+  if (!r.by_month_day.empty()) {
+    for (int n : r.by_month_day) {
+      const int d = n > 0 ? n : dim + n + 1;
+      if (d >= 1 && d <= dim) out.push_back(first + d - 1);
+    }
+  } else if (!r.by_day.empty()) {
+    for (const auto &[n, wd] : r.by_day) {
+      const int first_of = 1 + (wd - weekday(first) + 7) % 7;  // the first such weekday's date
+      if (n == 0) {
+        for (int d = first_of; d <= dim; d += 7) out.push_back(first + d - 1);
+      } else if (n > 0) {
+        const int d = first_of + (n - 1) * 7;
+        if (d <= dim) out.push_back(first + d - 1);
+      } else {
+        const int last_of = first_of + (dim - first_of) / 7 * 7;
+        const int d = last_of + (n + 1) * 7;
+        if (d >= 1) out.push_back(first + d - 1);
+      }
+    }
+  } else if (day <= dim) {
+    out.push_back(first + day - 1);
+  }
+  std::sort(out.begin(), out.end());
+  out.erase(std::unique(out.begin(), out.end()), out.end());
+  return out;
+}
+
+// The starts (wall clock) of the occurrences of an event first at `first` (wall clock) repeating by `r`, those up to
+// `to` (wall clock), at most `most` of them: the first among them, as the event itself is the first. `unix_of` turns a
+// wall time into Unix seconds, for an UNTIL written in UTC. COUNT counts from the first, whether or not it is wanted.
+template<typename UnixOf>
+std::vector<int64_t> occurrences(const Rule &r, int64_t first, int64_t to, size_t most, UnixOf unix_of) {
+  std::vector<int64_t> out;
+  const int64_t day0 = floor_div(first, 86400), time_of_day = first - day0 * 86400;
+  int y0, m0, d0;
+  civil_from_days(day0, y0, m0, d0);
+  int counted = 0;
+  bool done = false;
+  // One occurrence on `day`: kept unless it is before the first, past UNTIL or `to`, or past COUNT.
+  auto take = [&](int64_t day) {
+    if (done || day < day0) return;
+    const int64_t wall = day * 86400 + time_of_day;
+    if (r.has_until) {
+      const bool past = r.until_date ? day > floor_div(r.until, 86400)
+                        : r.until_utc ? unix_of(wall) > r.until
+                                      : wall > r.until;
+      if (past) {
+        done = true;
+        return;
+      }
+    }
+    if (wall > to || (r.count && counted >= r.count) || out.size() >= most) {
+      done = true;
+      return;
+    }
+    ++counted;
+    out.push_back(wall);
+  };
+  auto month_ok = [&](int m) {
+    return r.by_month.empty() || std::find(r.by_month.begin(), r.by_month.end(), m) != r.by_month.end();
+  };
+  if (r.freq == Rule::NONE) {
+    take(day0);
+    return out;
+  }
+  // Each period in turn, at most this many: a rule of no end is cut off by `to` long before.
+  for (int k = 0; k < 5000 && !done; ++k) {
+    if (r.freq == Rule::DAILY) {
+      const int64_t day = day0 + (int64_t) k * r.interval;
+      int y, m, d;
+      civil_from_days(day, y, m, d);
+      bool on = month_ok(m);
+      if (on && !r.by_day.empty()) {
+        on = false;
+        for (const auto &bd : r.by_day) on = on || bd.second == weekday(day);
+      }
+      if (on) take(day);
+      else if (day * 86400 > to) done = true;
+    } else if (r.freq == Rule::WEEKLY) {
+      const int64_t week = day0 - (weekday(day0) - r.week_start + 7) % 7 + (int64_t) k * 7 * r.interval;
+      std::vector<int64_t> days;
+      if (r.by_day.empty()) days.push_back(week + (weekday(day0) - r.week_start + 7) % 7);
+      for (const auto &bd : r.by_day) days.push_back(week + (bd.second - r.week_start + 7) % 7);
+      std::sort(days.begin(), days.end());
+      days.erase(std::unique(days.begin(), days.end()), days.end());
+      for (int64_t day : days) take(day);
+      if (week * 86400 > to) done = true;
+    } else {
+      const bool monthly = r.freq == Rule::MONTHLY;
+      const int64_t step = (int64_t) k * r.interval;
+      const int year = monthly ? (int) (y0 + (m0 - 1 + step) / 12) : (int) (y0 + step);
+      std::vector<int> months;
+      if (monthly) months.push_back((int) ((m0 - 1 + step) % 12) + 1);
+      else if (r.by_month.empty()) months.push_back(m0);
+      else months = r.by_month;
+      std::sort(months.begin(), months.end());
+      for (int m : months) {
+        if (monthly && !month_ok(m)) continue;
+        for (int64_t day : days_of_month(r, year, m, d0)) take(day);
+      }
+      if (days_from_civil(year, monthly ? months.back() : 12, 1) * 86400 > to) done = true;
+    }
+  }
+  return out;
+}
+
 // ---- The legs read from a calendar.
 struct Leg {
   std::string flight;  // as it is followed: "UA1234", "SKW5123"
@@ -387,11 +569,37 @@ constexpr int64_t KEPT_BEFORE_S = 12 * 3600, KEPT_AHEAD_S = 48 * 3600;
 
 // A calendar read a piece at a time (feed()), its legs at the end (finish()). `now` (Unix seconds) chooses the legs
 // kept; `home` is the zone of a time given in none.
+// ---- Every event about now, for the calendar's own view (calpage.cpp).
+
+// An event as the view shows it: its title, its times, and the flight it names. Plain bytes, kept in PSRAM (psram.h):
+// a calendar's month of events is more than internal RAM can spare.
+struct Entry {
+  int64_t start = 0, end = 0;  // Unix seconds; all day: from midnight on the Skyscope's clock to the midnight after
+  bool all_day = false;
+  bool known = false;     // its flight can be followed
+  char flight[12] = {};   // as it is followed; "" for none
+  char title[64] = {};    // cut at a whole character
+};
+using Entries = std::vector<Entry, InPsram<Entry>>;
+// The most events kept, and the span they are kept for: the month before (a month's page begins up to five weeks back)
+// and the two after.
+constexpr size_t MOST_ENTRIES = 500, MOST_PENDING = 800;
+constexpr int64_t SHOWN_BEFORE_S = 35 * 86400, SHOWN_AHEAD_S = 63 * 86400;
+
+// `text` into `out` (`size` bytes with its end), cut where a whole character ends.
+inline void copy_cut(char *out, size_t size, const std::string &text) {
+  size_t n = std::min(text.size(), size - 1);
+  while (n > 0 && n < text.size() && ((unsigned char) text[n] & 0xC0) == 0x80) --n;  // not in a character's middle
+  std::memcpy(out, text.data(), n);
+  out[n] = 0;
+}
+
 class Reader {
  public:
   // `airline`: the person's own (settings.h calendar_airline), for a flight written by its number alone.
-  Reader(int64_t now, const schedule::Zone &home, const std::string &airline = "")
-      : now_(now), home_(home), airline_(airline) {}
+  // `entries`: every event about now kept for the calendar's view too (entries()), not only the flights.
+  Reader(int64_t now, const schedule::Zone &home, const std::string &airline = "", bool entries = false)
+      : now_(now), home_(home), airline_(airline), keep_entries_(entries) {}
   void feed(const char *data, size_t size) {
     for (size_t i = 0; i < size; ++i) {
       const char c = data[i];
@@ -423,8 +631,12 @@ class Reader {
       return a.departs != b.departs ? a.departs < b.departs : a.flight < b.flight;
     });
     if (out.size() > MOST_LEGS) out.resize(MOST_LEGS);
+    if (keep_entries_) make_entries_();
     return out;
   }
+  // Every event from SHOWN_BEFORE_S before now to SHOWN_AHEAD_S after, a repeating one at each time it falls,
+  // earliest first, at most MOST_ENTRIES; made by finish().
+  Entries &entries() { return entries_; }
   // Whether it was a calendar at all (BEGIN:VCALENDAR), and how many events it had.
   bool calendar() const { return calendar_; }
   size_t events() const { return events_; }
@@ -524,6 +736,19 @@ class Reader {
     Time start, end;
     int64_t duration_s = 0;
     bool cancelled = false, all_day = false;
+    std::string rule, uid;     // how it repeats (RRULE), and the series it is of
+    Time moved_from;           // RECURRENCE-ID: the time of its series' occurrence it stands in place of
+    std::vector<int64_t> not_on;  // EXDATE: occurrences left out, wall clock
+  };
+  // An event kept for the view until the calendar has been read whole (its zones may come after it). Plain bytes in
+  // PSRAM, with its zones by their place in zone_names_ (255 for none).
+  struct PendingEntry {
+    int64_t start = 0, end = 0, duration_s = 0;  // wall clock
+    bool start_utc = false, end_utc = false, end_set = false, all_day = false, known = false;
+    uint8_t start_zone = 255, end_zone = 255, not_on_count = 0;
+    uint32_t uid = 0;
+    int64_t not_on[10] = {};
+    char flight[12] = {}, title[64] = {}, rule[100] = {};
   };
   struct OnsetBeingRead {
     Onset onset;
@@ -575,6 +800,28 @@ class Reader {
       t.set = true;
     } else if (name == "DURATION") {
       event_.duration_s = duration_(value);
+    } else if (name == "RRULE") {
+      event_.rule = value;
+    } else if (name == "UID") {
+      event_.uid = value;
+    } else if (name == "RECURRENCE-ID") {
+      bool date_only = false;
+      Time &t = event_.moved_from;
+      t.set = read_time(value, t.wall, t.utc, date_only);
+      t.zone = t.utc ? "" : param_(params, "TZID");
+    } else if (name == "EXDATE") {
+      for (size_t at = 0; at < value.size() && event_.not_on.size() < 64;) {
+        size_t end = value.find(',', at);
+        if (end == std::string::npos) end = value.size();
+        int64_t wall;
+        bool utc, date_only;
+        if (read_time(value.substr(at, end - at), wall, utc, date_only)) {
+          // One in UTC is kept negative (every time after 1970 is positive), to be compared in Unix seconds once
+          // the event's zone is known (make_entries_).
+          event_.not_on.push_back(utc ? -wall - 1 : wall);
+        }
+        at = end + 1;
+      }
     }
   }
 
@@ -627,7 +874,7 @@ class Reader {
   void event_done_() {
     const Event e = std::move(event_);
     event_ = Event{};
-    if (e.cancelled || e.all_day || !e.start.set) return;
+    if (!e.start.set) return;
     bool known = false;
     std::string flight;
     // Brackets anywhere first: a person who wrote one meant it. Then the title, then the place.
@@ -639,11 +886,137 @@ class Reader {
     }
     if (flight.empty()) flight = flight_in(e.summary, known, airline_);
     if (flight.empty()) flight = flight_in(e.location, known, airline_);
-    if (flight.empty()) return;
+    if (keep_entries_) keep_entry_(e, flight, known);
+    if (flight.empty() || e.cancelled || e.all_day) return;
     const int64_t slack = 2 * 86400;
     if (e.start.wall < now_ - KEPT_BEFORE_S - slack - 86400 || e.start.wall > now_ + KEPT_AHEAD_S + slack) return;
     if (held_.size() >= MOST_HELD) return;
     held_.push_back({flight, known, e.start, e.end, e.duration_s});
+  }
+
+  static uint32_t hash_(const std::string &text) {
+    uint32_t h = 2166136261u;  // FNV-1a
+    for (char c : text) h = (h ^ (uint8_t) c) * 16777619u;
+    return h;
+  }
+  uint8_t zone_index_(const std::string &zone) {
+    if (zone.empty()) return 255;
+    for (size_t i = 0; i < zone_names_.size(); ++i)
+      if (zone_names_[i] == zone) return (uint8_t) i;
+    if (zone_names_.size() >= 32) return 255;  // more zones than a calendar has: taken as the Skyscope's own
+    zone_names_.push_back(zone);
+    return (uint8_t) (zone_names_.size() - 1);
+  }
+  Time time_of_(int64_t wall, bool utc, uint8_t zone) const {
+    Time t;
+    t.set = true;
+    t.wall = wall;
+    t.utc = utc;
+    if (zone < zone_names_.size()) t.zone = zone_names_[zone];
+    return t;
+  }
+
+  // An event kept for the view, when it falls about now: one that repeats, when its series may still run then. One in
+  // place of a series' occurrence takes that occurrence's place (canceled, it leaves it empty).
+  void keep_entry_(const Event &e, const std::string &flight, bool known) {
+    const uint32_t uid = hash_(e.uid);
+    if (e.moved_from.set && moved_.size() < 400) moved_.push_back({uid, e.moved_from.wall});
+    if (e.cancelled) return;
+    const int64_t slack = 2 * 86400, from = now_ - SHOWN_BEFORE_S - slack, to = now_ + SHOWN_AHEAD_S + slack;
+    const bool repeats = !e.rule.empty() && !e.moved_from.set;
+    if (e.start.wall > to) return;
+    if (repeats) {
+      const Rule r = read_repeat(e.rule);
+      if (r.freq == Rule::NONE || (r.has_until && r.until < from)) return;
+    } else {
+      const int64_t end = e.end.set ? e.end.wall : e.start.wall + std::max<int64_t>(e.duration_s, 0);
+      if (std::max(end, e.start.wall) < from) return;
+    }
+    if (pending_entries_.size() >= MOST_PENDING) return;
+    PendingEntry p;
+    p.start = e.start.wall;
+    p.start_utc = e.start.utc;
+    p.start_zone = zone_index_(e.start.zone);
+    p.end_set = e.end.set;
+    p.end = e.end.wall;
+    p.end_utc = e.end.utc;
+    p.end_zone = zone_index_(e.end.zone);
+    p.duration_s = e.duration_s;
+    p.all_day = e.all_day;
+    p.known = known;
+    p.uid = uid;
+    copy_cut(p.flight, sizeof(p.flight), flight);
+    copy_cut(p.title, sizeof(p.title), e.summary.empty() ? std::string("(No title)") : e.summary);
+    // A rule too long to keep whole is not kept at all: the event shows once, as it would with none.
+    if (repeats && e.rule.size() < sizeof(p.rule)) copy_cut(p.rule, sizeof(p.rule), e.rule);
+    for (int64_t n : e.not_on)
+      if (p.not_on_count < 10) p.not_on[p.not_on_count++] = n;
+    pending_entries_.push_back(p);
+  }
+
+  // The kept events turned into the view's entries: in Unix seconds, each repeating one at each time it falls.
+  void make_entries_() {
+    entries_.clear();
+    const int64_t from = now_ - SHOWN_BEFORE_S, to = now_ + SHOWN_AHEAD_S;
+    for (const PendingEntry &p : pending_entries_) {
+      // All day: its dates on the Skyscope's own clock, whatever zone it names.
+      auto unix_at = [&](int64_t wall, bool utc, uint8_t zone) {
+        return p.all_day ? wall - home_offset(home_, wall) : unix_of_(time_of_(wall, utc, zone));
+      };
+      const int64_t length = p.end_set ? p.end - p.start : p.all_day ? 86400 : std::max<int64_t>(p.duration_s, 0);
+      std::vector<int64_t> starts;
+      if (p.rule[0]) {
+        // The wall clock the series runs to: `to`, on the event's own clock, with a day to spare.
+        starts = occurrences(read_repeat(p.rule), p.start, to + 2 * 86400 + 14 * 3600, 400,
+                             [&](int64_t wall) { return unix_at(wall, p.start_utc, p.start_zone); });
+      } else {
+        starts.push_back(p.start);
+      }
+      for (int64_t wall : starts) {
+        if (p.rule[0]) {
+          bool skip = false;
+          for (const auto &[uid, at] : moved_) skip = skip || (uid == p.uid && at == wall);
+          for (int i = 0; i < p.not_on_count; ++i) {
+            const int64_t n = p.not_on[i];
+            // In UTC (kept negative): compared in Unix seconds; else on the series' own clock, or its day for one
+            // all day.
+            if (n < 0) skip = skip || -(n + 1) == unix_at(wall, p.start_utc, p.start_zone);
+            else skip = skip || n == wall || (p.all_day && floor_div(n, 86400) == floor_div(wall, 86400));
+          }
+          if (skip) continue;
+        }
+        Entry en;
+        en.start = unix_at(wall, p.start_utc, p.start_zone);
+        en.end = p.end_set && !p.rule[0] ? unix_at(p.end, p.end_utc, p.end_zone) : en.start + length;
+        if (en.end < en.start) en.end = en.start;
+        if (en.end < from || en.start > to) continue;
+        en.all_day = p.all_day;
+        en.known = p.known;
+        std::memcpy(en.flight, p.flight, sizeof(en.flight));
+        std::memcpy(en.title, p.title, sizeof(en.title));
+        entries_.push_back(en);
+      }
+    }
+    std::sort(entries_.begin(), entries_.end(), [](const Entry &a, const Entry &b) {
+      if (a.start != b.start) return a.start < b.start;
+      if (a.all_day != b.all_day) return a.all_day;
+      return std::strcmp(a.title, b.title) < 0;
+    });
+    // The same event twice (a calendar that lists an occurrence and its series both): once.
+    entries_.erase(std::unique(entries_.begin(), entries_.end(), [](const Entry &a, const Entry &b) {
+      return a.start == b.start && a.end == b.end && std::strcmp(a.title, b.title) == 0;
+    }), entries_.end());
+    // Too many: those nearest now kept, earliest first still.
+    if (entries_.size() > MOST_ENTRIES) {
+      size_t first = 0;
+      while (first < entries_.size() && entries_[first].end < now_) ++first;
+      size_t begin = first > MOST_ENTRIES / 4 ? first - MOST_ENTRIES / 4 : 0;
+      begin = std::min(begin, entries_.size() - MOST_ENTRIES);
+      entries_.erase(entries_.begin() + begin + MOST_ENTRIES, entries_.end());
+      entries_.erase(entries_.begin(), entries_.begin() + begin);
+    }
+    pending_entries_.clear();
+    pending_entries_.shrink_to_fit();
   }
 
   int64_t unix_of_(const Time &t) const {
@@ -662,6 +1035,11 @@ class Reader {
   int64_t now_;
   schedule::Zone home_;
   std::string airline_;
+  bool keep_entries_ = false;
+  std::vector<PendingEntry, InPsram<PendingEntry>> pending_entries_;
+  std::vector<std::string> zone_names_;
+  std::vector<std::pair<uint32_t, int64_t>> moved_;  // (series, wall clock) of occurrences another event replaces
+  Entries entries_;
   std::string physical_, pending_;
   bool have_pending_ = false, calendar_ = false;
   std::vector<std::string> stack_;
@@ -761,6 +1139,86 @@ inline std::string when(int64_t unix, int64_t now, const schedule::Zone &home) {
     std::snprintf(text, sizeof(text), "%s %d %02d:%02d", MONTHS[m - 1], d, (int) (minute / 60), (int) (minute % 60));
   }
   return text;
+}
+
+// ---- The calendar's view (calpage.cpp): days on the Skyscope's clock.
+
+inline constexpr const char *WEEKDAYS[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+inline constexpr const char *MONTHS[] = {"January", "February", "March",     "April",   "May",      "June",
+                                         "July",    "August",   "September", "October", "November", "December"};
+
+// The Skyscope's wall clock at a Unix time.
+inline int64_t wall_of(int64_t unix, const schedule::Zone &home) {
+  const int32_t first = home_offset(home, unix);
+  return unix + home_offset(home, unix + first);
+}
+// The day (from 1970) a Unix time falls on, on the Skyscope's clock.
+inline int64_t day_of(int64_t unix, const schedule::Zone &home) { return floor_div(wall_of(unix, home), 86400); }
+// The Unix time of the midnight that begins `day` on the Skyscope's clock.
+inline int64_t midnight(int64_t day, const schedule::Zone &home) {
+  const int64_t wall = day * 86400;
+  return wall - home_offset(home, wall);
+}
+// The Sunday that begins the week of `day`, as an American calendar's weeks begin.
+inline int64_t week_of(int64_t day) { return day - weekday(day); }
+// The first of the month of `day`, and the first of the month `months` after it.
+inline int64_t month_of(int64_t day, int months = 0) {
+  int y, m, d;
+  civil_from_days(day, y, m, d);
+  const int64_t index = (int64_t) y * 12 + (m - 1) + months;
+  return days_from_civil(floor_div(index, 12), (int) (index - floor_div(index, 12) * 12) + 1, 1);
+}
+
+// The entries on `day`, any part of them, by their place in `e`. One of no length is on the day it begins.
+inline std::vector<size_t> on_day(const Entries &e, int64_t day, const schedule::Zone &home) {
+  const int64_t from = midnight(day, home), to = midnight(day + 1, home);
+  std::vector<size_t> out;
+  for (size_t i = 0; i < e.size(); ++i) {
+    const Entry &en = e[i];
+    if (en.start < to && (en.end > from || (en.end == en.start && en.start >= from))) out.push_back(i);
+  }
+  return out;
+}
+
+// "14:05": a Unix time on the Skyscope's clock.
+inline std::string clock_of(int64_t unix, const schedule::Zone &home) {
+  const int64_t wall = wall_of(unix, home), minute = (wall - floor_div(wall, 86400) * 86400) / 60;
+  char text[8];
+  std::snprintf(text, sizeof(text), "%02d:%02d", (int) (minute / 60), (int) (minute % 60));
+  return text;
+}
+// An entry's time on `day`, as the view writes it: "09:00-09:15", "09:00" (no length), "All day", "From 22:00" (on
+// to the next day), "To 11:00" (from the day before), "All day" (through it).
+inline std::string span_on(const Entry &en, int64_t day, const schedule::Zone &home) {
+  if (en.all_day) return "All day";
+  const int64_t from = midnight(day, home), to = midnight(day + 1, home);
+  const bool before = en.start < from, after = en.end > to;
+  if (before && after) return "All day";
+  if (before) return "To " + clock_of(en.end, home);
+  if (after) return "From " + clock_of(en.start, home);
+  if (en.end <= en.start) return clock_of(en.start, home);
+  return clock_of(en.start, home) + "-" + clock_of(en.end, home);
+}
+
+// What a view is called: a day "Tuesday, December 1", a week "Nov 29 - Dec 5", a month "December 2026".
+inline std::string day_title(int64_t day) {
+  int y, m, d;
+  civil_from_days(day, y, m, d);
+  return std::string(WEEKDAYS[weekday(day)]) + ", " + MONTHS[m - 1] + " " + std::to_string(d);
+}
+inline std::string short_date(int64_t day) {
+  int y, m, d;
+  civil_from_days(day, y, m, d);
+  return std::string(MONTHS[m - 1]).substr(0, 3) + " " + std::to_string(d);
+}
+inline std::string week_title(int64_t day) {
+  const int64_t first = week_of(day);
+  return short_date(first) + " - " + short_date(first + 6);
+}
+inline std::string month_title(int64_t day) {
+  int y, m, d;
+  civil_from_days(day, y, m, d);
+  return std::string(MONTHS[m - 1]) + " " + std::to_string(y);
 }
 
 }  // namespace sky::calendar

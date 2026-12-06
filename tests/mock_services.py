@@ -46,6 +46,9 @@ PLACE_NAME = "Testville"
 CALENDAR_URL = "https://calendar.google.com/calendar/ical/mock%40group.calendar.google.com/private-0/basic.ics"
 CALENDAR_LEGS = [("Mock leg [NORTH5]", 10, 90), ("UA 1234 TST-ORD", 360, 150)]
 CALENDAR_FLIGHTS = ["NORTH5", "UA1234"]
+# Its events for the calendar's view (calendar.h entries): the flights, a lunch, a meeting each week from yesterday
+# (four times), and a day off tomorrow.
+CALENDAR_EVENTS, CALENDAR_ENTRIES = 5, 8
 
 # The servers each map's tiles come from, as tiles.h names them, by map setting.
 TILE_SERVERS = {"streets": "server.arcgisonline.com", "satellite": "server.arcgisonline.com",
@@ -184,8 +187,8 @@ def ip_place(lat, lon) -> dict:
 
 
 def calendar(now: float, ours: bool = True) -> bytes:
-    """A calendar as Google writes one: times in UTC, a line folded, an event that names no flight among them. Not
-    `ours`: the calendar empty."""
+    """A calendar as Google writes one: times in UTC, a line folded, events that name no flight among them (one each
+    week, one all day). Not `ours`: the calendar empty."""
     stamp = lambda t: time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(t))
     lines = ["BEGIN:VCALENDAR", "PRODID:-//Mock//Skyscope tests//EN", "VERSION:2.0"]
     if not ours:
@@ -195,7 +198,13 @@ def calendar(now: float, ours: bool = True) -> bytes:
         lines += ["BEGIN:VEVENT", "DTSTART:" + stamp(start), "DTEND:" + stamp(start + flies * 60),
                   "SUMMARY:" + title, "END:VEVENT"]
     lines += ["BEGIN:VEVENT", "DTSTART:" + stamp(now + 3600), "SUMMARY:Lunch, with a title long enough to be fo",
-              " lded as Google folds them", "END:VEVENT", "END:VCALENDAR"]
+              " lded as Google folds them", "END:VEVENT"]
+    lines += ["BEGIN:VEVENT", "UID:meeting", "DTSTART:" + stamp(now - 86400 + 7200),
+              "DTEND:" + stamp(now - 86400 + 9000), "RRULE:FREQ=WEEKLY;COUNT=4", "SUMMARY:Team meeting", "END:VEVENT"]
+    tomorrow = time.strftime("%Y%m%d", time.gmtime(now + 86400))
+    after = time.strftime("%Y%m%d", time.gmtime(now + 2 * 86400))
+    lines += ["BEGIN:VEVENT", "DTSTART;VALUE=DATE:" + tomorrow, "DTEND;VALUE=DATE:" + after, "SUMMARY:Day off",
+              "END:VEVENT", "END:VCALENDAR"]
     return ("\r\n".join(lines) + "\r\n").encode()
 
 

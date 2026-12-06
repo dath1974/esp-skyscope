@@ -1,10 +1,10 @@
 // The Skyscope's own settings menu: a long press on the map opens it. At its top are the pages a swipe opens too (the
-// weather, the day's tally). Then one row a setting (menu_rows.h), grouped under headings as the web page groups them:
-// its name, and its value between two keys that step it back and on, or a switch for one that is on or off, or a field
-// a tap opens the keyboard on (editor.cpp), or both. The changes wait in a copy of the settings and are applied
-// together by Save (Cancel drops them), so the map is drawn again once, not at every step; rows that do not apply to
-// the map chosen in the menu are hidden, as on the web page. A changed value shows in the accent until Save, and the
-// arrows at the foot turn the list a page at a time.
+// weather, the day's tally), the calendar (calpage.cpp) and the last flight's times (tripbox.cpp). Then one row a
+// setting (menu_rows.h), grouped under headings as the web page groups them: its name, and its value between two keys
+// that step it back and on, or a switch for one that is on or off, or a field a tap opens the keyboard on (editor.cpp),
+// or both. The changes wait in a copy of the settings and are applied together by Save (Cancel drops them), so the map
+// is drawn again once, not at every step; rows that do not apply to the map chosen in the menu are hidden, as on the
+// web page. A changed value shows in the accent until Save, and the arrows at the foot turn the list a page at a time.
 //
 // The Network group begins with the Wi-Fi network, whose field opens the networks in reach (editor.cpp). On a board
 // with a card slot the map card follows, as on the web page: what the card is, its space as a bar (the tiles, the log
@@ -38,7 +38,7 @@ namespace {
 constexpr int MENU_SAVE = -1, MENU_CANCEL = -2, MENU_UP = -3, MENU_DOWN = -4, MENU_CHECK = -5, MENU_INSTALL = -6,
               MENU_WIFI = -7, MENU_WEATHER = -8, MENU_TODAY = -9, MENU_TOUR = -10, MENU_RESTART = -11,
               MENU_RESET = -12, MENU_CARD_MOUNT = -13, MENU_CARD_CLEAR = -14, MENU_CARD_FORMAT = -15,
-              MENU_CARD_STOP = -16, MENU_RADIO = -17;
+              MENU_CARD_STOP = -16, MENU_RADIO = -17, MENU_FLIGHT = -18, MENU_CALENDAR = -19;
 // A row's keys, by row * 3 and one of these in their user data.
 enum { STEP_BACK, STEP_ON, EDIT };
 constexpr uint32_t ARMED_MS = 4000;     // Install's second tap, within this
@@ -165,7 +165,7 @@ void Skyscope::build_menu_() {
   // todaypage.cpp). Not on a Skyscope with no place yet, which has neither: its menu begins with the place. The
   // radio's page (radiopage.cpp) needs no place, only a radio.
   menu_weather_ = menu_today_ = menu_radio_ = nullptr;
-  if (settings_.located || radio_fitted) {
+  if (settings_.located || radio_fitted || trip_.any() || !settings_.calendar_url.empty()) {
     card = group("Show", box);
     lv_obj_t *keys = keys_of(card);
     if (settings_.located) {
@@ -177,6 +177,12 @@ void Skyscope::build_menu_() {
     if (radio_fitted) {
       menu_radio_ = key_(keys, "Radio", MENU_RADIO, 0, 0, tall);
       lv_obj_set_flex_grow(menu_radio_, 1);
+    }
+    // The calendar (calpage.cpp), and the last flight followed, its times on the map again (tripbox.cpp).
+    if (trip_.any() || !settings_.calendar_url.empty()) {
+      lv_obj_t *more = keys_of(card);
+      if (!settings_.calendar_url.empty()) lv_obj_set_flex_grow(key_(more, "Calendar", MENU_CALENDAR, 0, 0, tall), 1);
+      if (trip_.any()) lv_obj_set_flex_grow(key_(more, "Last flight", MENU_FLIGHT, 0, 0, tall), 1);
     }
   }
 
@@ -485,6 +491,20 @@ void Skyscope::menu_action_(int action) {
   }
   if (action == MENU_RADIO) {
     open_radio_page_();
+    return;
+  }
+  if (action == MENU_CALENDAR) {
+    open_calendar_();
+    return;
+  }
+  if (action == MENU_FLIGHT) {
+    // The menu's changes kept, as by Save, and the last flight's times over the map.
+    const Settings changed = menu_settings_;
+    this->defer([this, changed]() {
+      close_menu_();
+      apply_menu_(changed);
+      recall_trip_();
+    });
     return;
   }
   if (action == MENU_TOUR) {

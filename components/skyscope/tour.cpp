@@ -74,7 +74,7 @@ void Skyscope::show_tour_() {
   if (!menu_) menu_settings_ = settings_;  // the keys' colors (menu.cpp button_)
   const Chrome c = chrome_();
 
-  tour_ = plain(lv_screen_active());
+  tour_ = plain(glass_root_);
   lv_obj_set_size(tour_, std::min(glass::page_width(ui::shape, ui::mm(1.5f)), ui::mm(58)), LV_SIZE_CONTENT);
   lv_obj_set_style_bg_color(tour_, lv_color_hex(c.card), 0);
   lv_obj_set_style_bg_opa(tour_, (lv_opa_t) 244, 0);  // nearly solid, as an aircraft card: a chart shows through less

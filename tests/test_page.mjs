@@ -216,6 +216,12 @@ test("the calendar's flights in words, and its address never shown", () => {
   assert.match(script, /if\(\$\('calendar_clear'\)\.checked\)s\.calendar_url='';else if\(\$\('calendar_url'\)\.value\.trim\(\)\)/);
   assert.doesNotMatch(script, /TXT=\[[^\]]*'calendar_url'/);
   assert.match(script, /const NUM=\[[^\]]*'calendar_lead_min'/);
+  // The last flight's times, as the box on the glass says them.
+  const { trip_words } = load('trip_words');
+  assert.equal(trip_words(undefined), '');
+  assert.equal(trip_words({ title: 'UAL1234  KSFO-KORD', departure: 'Departure: off 14:22',
+    arrival: 'Arrival: landed 18:27' }), 'Last flight: UAL1234  KSFO-KORD. Departure: off 14:22. Arrival: landed 18:27.');
+  assert.match(script, /const NUM=\[[^\]]*'flight_box_min','flight_key_min'/);
 });
 
 test("the page's parts are the menu's groups, in the menu's order", () => {

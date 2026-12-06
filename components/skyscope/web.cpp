@@ -227,6 +227,7 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
     // The panel's own way up (rotation 0, nothing turned) and the rotation now.
     out["glass_native"] = std::to_string(native_width_) + "x" + std::to_string(native_height_);
     out["rotation"] = lvgl_ ? (int) lvgl_->get_rotation() : 0;
+    out["big_glass"] = big_glass;  // the calendar can stay beside the map (calpage.cpp)
     // Frames of the last five seconds: how many a second, and how long one took on average and at most.
     out["frames_per_s"] = std::round(ui::frame_stats.per_second * 10) / 10;
     out["frame_ms_avg"] = std::round(ui::frame_stats.average_ms * 10) / 10;
@@ -390,6 +391,7 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
       }
     }
     if (!shared_.settings.calendar_url.empty()) calendar_json_(out["calendar"].to<JsonObject>());
+    if (shared_.trip.trip.any()) trip_json_(out["trip"].to<JsonObject>());
     if (card_fitted_) card_json_(out["card"].to<JsonObject>(), shared_.card);
     send_json(request, 200, out);
     return;
@@ -928,6 +930,7 @@ __attribute__((noinline)) void Skyscope::calendar_json_(JsonObject out) const {
   out["error"] = c.error;
   out["read_s"] = c.read_at ? (int64_t) (now - c.read_at) : -1;
   out["events"] = c.events;
+  out["entries"] = c.entries.size();  // about now, for its view: how many, never what they say
   out["following"] = !shared_.settings.follow.empty() && shared_.settings.follow == shared_.settings.calendar_follow;
   JsonArray legs = out["legs"].to<JsonArray>();
   for (const calendar::Leg &l : c.legs) {
@@ -939,6 +942,29 @@ __attribute__((noinline)) void Skyscope::calendar_json_(JsonObject out) const {
     o["when"] = calendar::when(l.departs, now, home);
     o["begun"] = l.departs <= (int64_t) shared_.settings.calendar_last;
   }
+}
+
+// The last flight followed (trip.h): its times in Unix seconds (0 for none), how its following ended, the box's words
+// as the loop last made them, and whether the box and its key are on the glass.
+__attribute__((noinline)) void Skyscope::trip_json_(JsonObject out) const {
+  const Shared::Trip &t = shared_.trip;
+  out["asked"] = t.trip.asked;
+  out["name"] = t.trip.name;
+  out["from"] = t.trip.from;
+  out["to"] = t.trip.to;
+  out["planned_out"] = t.trip.planned_out;
+  out["planned_in"] = t.trip.planned_in;
+  out["first_eta"] = t.trip.first_eta;
+  out["off"] = t.trip.off;
+  out["off_found"] = t.trip.off_found;
+  out["eta"] = t.trip.eta;
+  out["on"] = t.trip.on;
+  out["end"] = trip::ENDS[t.trip.end];
+  out["title"] = t.lines.title;
+  out["departure"] = t.lines.out;
+  out["arrival"] = t.lines.in;
+  out["box"] = t.box;
+  out["key"] = t.key;
 }
 
 void Skyscope::card_json_(JsonObject out, const Shared::Card &c) const {

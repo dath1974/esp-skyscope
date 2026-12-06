@@ -193,6 +193,13 @@ class Follower {
  public:
   void reset() { *this = Follower{}; }
   void seen(const feed::Flight &f, uint32_t now) {
+    // Its takeoff: the first report in the air after one on the ground. Already in the air at its first report, it
+    // was found flying, and when it took off is not known.
+    if (!known_) found_ = now | 1;
+    if (!f.on_ground && !flown_) {
+      if (known_ && last_.on_ground) took_off_ = now | 1;
+      else if (!known_) found_flying_ = true;
+    }
     last_ = f;
     at_ = now;
     known_ = true;
@@ -207,6 +214,13 @@ class Follower {
   const feed::Flight &last() const { return last_; }
   const std::string &hex() const { return last_.hex; }
   uint32_t age_ms(uint32_t now) const { return known_ ? now - at_ : 0; }
+  // Its times, as millis(): first found, took off (0 when not seen), last heard, and landed (once LANDED: when it was
+  // first on the ground, else when it was last heard, low and coming down).
+  uint32_t found_ms() const { return found_; }
+  uint32_t took_off_ms() const { return took_off_; }
+  bool found_flying() const { return found_flying_; }
+  uint32_t heard_ms() const { return at_; }
+  uint32_t landed_ms() const { return flown_ && ground_since_ ? ground_since_ : at_; }
 
   Phase phase(uint32_t now) const {
     if (!known_) return LOOKING;
@@ -244,8 +258,8 @@ class Follower {
     return (last_.has_climb && last_.climb < 0) || (last_.has_speed && last_.speed < SLOW_KT * 2);
   }
   feed::Flight last_;
-  uint32_t at_ = 0, ground_since_ = 0;
-  bool known_ = false, flown_ = false;
+  uint32_t at_ = 0, ground_since_ = 0, found_ = 0, took_off_ = 0;
+  bool known_ = false, flown_ = false, found_flying_ = false;
 };
 
 // The view follows the aircraft in steps rather than every report, as each step draws the map again: it moves once the

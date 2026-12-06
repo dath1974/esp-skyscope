@@ -107,8 +107,10 @@ void Skyscope::probe_touch_start_(const touch::Script &s) {
 }
 
 void Skyscope::describe_ui_(JsonObject out) {
-  out["width"] = width_;
+  out["width"] = width_;  // the map's part of the glass
   out["height"] = height_;
+  out["screen_width"] = screen_width_;  // the whole glass, with the calendar beside the map
+  out["screen_height"] = screen_height_;
   out["asleep"] = asleep_;
   out["woken_by_alert"] = woken_by_alert_;  // on for an alert, untouched since (asleep.h)
   // The alerts taken since the start (the one along the top is `alert`, below); the sounds played and the last.
@@ -123,6 +125,21 @@ void Skyscope::describe_ui_(JsonObject out) {
   out["splash_gap_ms"] = splash_last_gap_ms_;
   out["touching"] = probe_touch_.busy();  // a touch from /api/touch still being played
   out["status"] = text_of(status_);
+  out["status_opens_calendar"] = lv_obj_has_flag(status_, LV_OBJ_FLAG_CLICKABLE);
+  place(out["status_at"].to<JsonObject>(), status_);
+  // The calendar's page and the one beside the map (calpage.cpp): the view, its title, and where its keys are.
+  for (const CalendarView *v : {&cal_page_, &cal_panel_}) {
+    if (!v->box) continue;
+    JsonObject c = out[v->panel ? "calendar_panel" : "calendar"].to<JsonObject>();
+    static const char *const VIEWS[] = {"day", "week", "month"};
+    c["view"] = VIEWS[v->view];
+    c["title"] = text_of(v->title);
+    JsonArray tabs = c["tabs"].to<JsonArray>();
+    for (lv_obj_t *t : v->tabs) place(tabs.add<JsonObject>(), t);
+    place(c["today"].to<JsonObject>(), v->title);
+    if (v->close) place(c["close"].to<JsonObject>(), v->close);
+    c["rows"] = lv_obj_get_child_count(v->body);
+  }
   if (shown(setup_)) out["setup"] = text_of(setup_title_);
   out["brightness"] = drag_level_ >= 0 ? drag_level_ : settings_.brightness;
   out["volume"] = drag_volume_ >= 0 ? drag_volume_ : settings_.volume;
@@ -374,7 +391,8 @@ void Skyscope::handle_probe_(AsyncWebServerRequest *request, const std::string &
             : touch::gesture(in["gesture"] | "", in["x"] | -1, in["y"] | -1, in["x1"] | -1, in["y1"] | -1,
                              in["ms"] | 0);
     const int x = in["x"] | -1, y = in["y"] | -1;
-    if (script.empty() || x < 0 || y < 0 || x >= width_ || y >= height_ ||
+    // Anywhere on the glass: the calendar beside the map too (calpage.cpp).
+    if (script.empty() || x < 0 || y < 0 || x >= screen_width_ || y >= screen_height_ ||
         (in["gesture"] == "drag" && ((in["x1"] | -1) < 0 || (in["y1"] | -1) < 0))) {
       request->send(400, "application/json", "{\"error\":\"gesture\"}");
       return;
@@ -430,7 +448,7 @@ void Skyscope::send_screenshot_(AsyncWebServerRequest *request) {
       heap_caps_free(data);
     }
   };
-  const int width = width_, height = height_;
+  const int width = screen_width_, height = screen_height_;  // the whole glass, the calendar beside the map too
   const uint32_t stride = ((uint32_t) width * 2 + 3) & ~3u;
   auto shot = std::make_shared<Shot>();
   shot->size = BMP_HEADER + (size_t) stride * height;

@@ -1,8 +1,8 @@
-# The Skyscope in Home Assistant, through ESPHome's own API: what it sees (the aircraft in range now and today, the nearest,
-# the aircraft followed, the calendar's next flight, each alert as it comes), and the Skyscope itself (on or off, its
-# brightness, the aircraft it follows). Home Assistant finds
-# the Skyscope on the network by itself; add it there, and Home Assistant gives it a key of its own (no key is written
-# in here, as every Skyscope runs the same firmware). A Skyscope that is never added carries on as before.
+# The Skyscope in Home Assistant, through ESPHome's own API: what it sees (the aircraft in range now and today, the
+# nearest, the aircraft followed, the calendar's next flight, the last flight's times, each alert as it comes), and the
+# Skyscope itself (on or off, its brightness, the aircraft it follows). Home Assistant finds the Skyscope on the network
+# by itself; add it there, and Home Assistant gives it a key of its own (no key is written in here, as every Skyscope
+# runs the same firmware). A Skyscope that is never added carries on as before.
 #
 # Left out of skyscope.yaml's packages, the firmware has none of this.
 api:
@@ -59,6 +59,13 @@ text_sensor:
     icon: mdi:calendar-clock
     update_interval: 60s
     lambda: return id(skyscope_device).next_flight();
+  # The last flight followed and its times (trip.h), as the box on the glass says them: "UAL1234  KSFO-KORD.
+  # Departure: planned 14:05 · off 14:22, 17 min late. Arrival: planned 18:20 · ETA 18:31, 11 min late"; empty for none.
+  - platform: template
+    name: Last flight
+    icon: mdi:airplane-clock
+    update_interval: 60s
+    lambda: return id(skyscope_device).last_flight();
   # The words of the latest alert, set as each one comes (below).
   - platform: template
     id: last_alert

@@ -28,8 +28,10 @@ More pictures, each map and page with a word on it, on the P4 4C and the AMOLED 
   one, and which way to look for it from your place (`NE, 25° up, 8.4 NM, passes 1.2 NM off in 3 min`).
 - **Follow an aircraft** anywhere in the world by its registration, callsign or flight number. The
   map moves with it, and over an ocean the Skyscope shows where it is likely to be until it is heard
-  again. **Flights from a calendar** (Google, iCloud or Outlook) are followed one after another,
-  each from a little before it leaves.
+  again. Its times stay along the bottom of the glass: planned, off, its ETA as it flies, and
+  landed. **Flights from a calendar** (Google, iCloud or Outlook) are followed one after another,
+  each from a little before it leaves, and the calendar has a page of its own (day, week, month),
+  kept beside the map on the 10.1-inch screen.
 - **Alerts** along the top of the glass when a watched aircraft comes into range, one squawks an emergency or (if asked)
   one passes close by, with a chime on the P4 board's speaker, and **the
   day's tally** on the glass and the web page: aircraft by the hour, the most common types, today's records, and a log

@@ -11,7 +11,9 @@ the [README](../README.md).
 - [Zoom and pan](#zoom-and-pan)
 - [Changing the map with a swipe](#changing-the-map-with-a-swipe)
 - [Following an aircraft](#following-an-aircraft)
+  - [Its times](#its-times)
 - [Flights from a calendar](#flights-from-a-calendar)
+- [The calendar](#the-calendar)
 - [Aviation weather](#aviation-weather)
 - [Alerts and the day's tally](#alerts-and-the-days-tally)
 - [The radio's page](#the-radios-page)
@@ -122,7 +124,9 @@ Skyscope that was set up before the tour existed is not shown it unasked.
 ## The menu
 
 A long press on the map (or on the setup screen) opens the menu. At its top are keys for the pages: **Weather** and
-**Today's aircraft**, which a swipe opens too, and on a Skyscope with a radio, **Radio** ([below](#the-radios-page)).
+**Today's aircraft**, which a swipe opens too, on a Skyscope with a radio, **Radio** ([below](#the-radios-page)), and
+with a calendar, **Calendar** ([below](#the-calendar)), and once an aircraft has been followed, **Last flight**,
+its times on the map again ([below](#its-times)).
 Under them the settings are grouped as on the web page, and rows hide where
 they do not apply:
 
@@ -225,6 +229,31 @@ restart or the Skyscope going to sleep.
 - **Following stops by itself** once the aircraft has been on the ground for ten minutes after flying, or out of reach for
   twelve hours. An aircraft at its gate before it flies is waited for.
 
+### Its times
+
+While an aircraft is followed, a box along the bottom of the glass, where an aircraft card opens, has its times:
+
+```
+UAL1234  KSFO-KORD
+Departure: planned 14:05  ·  off 14:22, 17 min late
+Arrival: planned 18:20  ·  ETA 18:31, 11 min late
+```
+
+- **Planned** times come from the calendar, for a flight it began following ([below](#flights-from-a-calendar)).
+  The free services the Skyscope asks know routes but no timetables, so a flight followed by hand has none: its
+  arrival shows its **first ETA** instead, worked out once it had climbed away (250 kt, or 18,000 ft).
+- **Off** is when it took off: its first report in the air after one on the ground. An aircraft already flying when
+  found shows **flying by** and when it was found.
+- **ETA** is worked out from where it is, its speed over the ground and the far end of its route, with a few minutes
+  for the approach. It needs the route (from adsb.lol), and is only as good as the speed it is flying now.
+- **Landed** is when it was first on the ground; **lost** says when it was last heard, if it was given up.
+
+The box stays after the landing for **Times after landing** (30 minutes, or until dismissed), and a tap dismisses it
+sooner. Then a key with a clock, low on the left, brings it back, for **Last flight key** (an hour by default, up to a
+week, or always); the menu's **Last flight**, at its top, brings it back at any time. Following another aircraft
+begins a new box; one stopped by hand puts its box away at once. The Skyscope keeps the last flight across a restart,
+and a factory reset erases it. The web page and Home Assistant (**Last flight**) have the same words.
+
 ## Flights from a calendar
 
 Put flights in a calendar and give the Skyscope the calendar's iCal address on its web page
@@ -267,6 +296,25 @@ the next. A pilot's day of four legs is followed leg by leg.
 The calendar is read every half hour, so a flight added or moved is seen well before it leaves; one
 that could not be read is tried again in a minute, then less often. Only flights leaving in the next
 two days, or landed within the last twelve hours, are kept, and nothing else of the calendar.
+
+## The calendar
+
+The calendar whose address the Skyscope has ([above](#flights-from-a-calendar)) has a page of its own: every
+event in it, not only the flights. **Calendar** in the menu opens it, and so does a tap on the status line, where
+the next flight shows.
+
+- **Day**, **Week** and **Month** along its top choose the view. The arrows step a day, a week or a month back and
+  on, and a tap on the title goes back to today. A tap on a day of the month opens that day.
+- **Flights** are in the accent color, and the one followed says `(following)`. Events that are over are dimmed.
+- **What it holds**: the events from five weeks back to nine weeks ahead, read with the flights every half hour.
+  A repeating event (a weekly meeting) shows each time it falls, with the weeks left out or moved as the calendar
+  has them. Weeks begin on Sunday, and times are on the Skyscope's own **Time zone**.
+
+On the 10.1-inch screen the calendar can stay beside the map instead (**Calendar** under **Screen**, in the menu
+or on the web page): a day's, a week's or a month's view along the bottom when the screen stands up, or down the
+right when it lies on its side, with the map on the rest. Its tabs change its view as on the page. Turning it on
+or off restarts the Skyscope, as the map is laid out anew; the pages (weather, the day's tally) then cover the
+map's part only, and the calendar stays in view.
 
 ## Aviation weather
 
@@ -386,6 +434,8 @@ Assistant gives it a key of its own. It then has:
   calendar of Home Assistant's own this way.
 - **Next flight**, the calendar's next flight and when it leaves on the Skyscope's clock
   (`UA1234 Tue 14:05`), empty for none ([above](#flights-from-a-calendar)).
+- **Last flight**, the last flight followed and its times, as the box on the glass says them
+  ([above](#its-times)), empty for none.
 - **Alert**, an event of type `watched`, `emergency` or `overhead` (an aircraft close by) for each alert, with its words
   in **Last alert**: an automation can send them to a phone.
 - **Speaker**, on the P4 boards: a media player for announcements (text to speech) and media, whose volume is the

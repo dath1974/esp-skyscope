@@ -243,7 +243,8 @@ def test_basics(screen: Screen, run: Run, original: dict):
 
 def test_calendar(screen: Screen, run: Run, original: dict):
     """Flights from a calendar (calendar.h): the mock's calendar read, its flight due now followed as the calendar's
-    own, and a follow by hand left alone. A Skyscope with a calendar of its own is left out: its address is never sent
+    own with its planned times (trip.h), and a follow by hand left alone. Sent to the mock, the Skyscope keeps no
+    flight's times in flash (tripbox.cpp), so the last flight it had is back after the run. A Skyscope with a calendar of its own is left out: its address is never sent
     back, so a test could not put it back."""
     import mock_services
 
@@ -262,14 +263,58 @@ def test_calendar(screen: Screen, run: Run, original: dict):
             return
         flights = [leg["flight"] for leg in calendar["legs"]]
         run.check(flights == mock_services.CALENDAR_FLIGHTS, f"its flights: {', '.join(flights)}")
+        run.check(calendar.get("events") == mock_services.CALENDAR_EVENTS and
+                  calendar.get("entries") == mock_services.CALENDAR_ENTRIES,
+                  f"every event about now kept for its view, a weekly one each week ({calendar.get('entries')})")
         live = wait_for(lambda: (lambda s: s if s.get("follow", {}).get("state") == "live" else None)(
             screen.json("/api/status")[1]), 60, 2)
         run.check(live is not None and live["follow"]["asked"] == mock_services.CALENDAR_FLIGHTS[0],
                   "the flight due now is followed, and found")
-        run.check(screen.json("/api/status")[1]["calendar"]["following"], "as the calendar's own")
+        status = screen.json("/api/status")[1]
+        run.check(status["calendar"]["following"], "as the calendar's own")
+        # Its times (trip.h), with the calendar's planned ones, in the box along the bottom.
+        leg, trip = status["calendar"]["legs"][0], status.get("trip") or {}
+        run.check(trip.get("asked") == leg["flight"] and trip.get("planned_out") == leg["departs"] and
+                  trip.get("planned_in") == leg["arrives"] and trip.get("end") == "flying",
+                  "its times, planned as the calendar has them", str(trip))
+        run.check(trip.get("box") is True and trip.get("departure", "").startswith("Departure: planned ") and
+                  trip.get("arrival", "").startswith("Arrival: planned "), "in the box on the glass",
+                  f"{trip.get('departure')} / {trip.get('arrival')}")
+        # The mock's aircraft is in the air when found: when it was found stands in for its takeoff.
+        trip = wait_for(lambda: (lambda t: t if t and t.get("off") else None)(
+            screen.json("/api/status")[1].get("trip")), 15, 1) or {}
+        run.check(trip.get("off_found") is True and " flying by " in trip.get("departure", ""),
+                  "found flying: when it was found", str(trip.get("departure")))
+        # Its page (calpage.cpp): a tap on the status line opens it at today, and its tabs change the view.
+        ui = screen.json("/api/ui")[1]
+        if run.check(ui.get("status_opens_calendar") is True, "a tap on the status line opens the calendar"):
+            screen.json("/api/touch", {"gesture": "tap", "x": ui["status_at"]["x"], "y": ui["status_at"]["y"]})
+            page = wait_for(lambda: screen.json("/api/ui")[1].get("calendar"), 5, 0.5) or {}
+            run.check(page.get("view") == "day" and page.get("title", "").startswith("Today") and
+                      page.get("rows", 0) >= 2, "its page, at today, with today's events", str(page))
+            for i, view in enumerate(("week", "month")):
+                if page.get("tabs"):
+                    tab = page["tabs"][i + 1]
+                    screen.json("/api/touch", {"gesture": "tap", "x": tab["x"], "y": tab["y"]})
+                    page = wait_for(lambda: (lambda c: c if c and c.get("view") == view else None)(
+                        screen.json("/api/ui")[1].get("calendar")), 5, 0.5) or page
+                run.check(page.get("view") == view, f"its {view}", str(page.get("title")))
+            if page.get("close"):
+                screen.json("/api/touch", {"gesture": "tap", "x": page["close"]["x"], "y": page["close"]["y"]})
+            run.check(wait_for(lambda: not screen.json("/api/ui")[1].get("calendar") or None, 5, 0.5) is not None,
+                      "and Close closes it")
         screen.json("/api/settings", {"follow": "N12345"})
         time.sleep(3)
         run.check(screen.json("/api/settings")[1]["follow"] == "N12345", "an aircraft followed by hand is left alone")
+        trip = screen.json("/api/status")[1].get("trip") or {}
+        run.check(trip.get("asked") == "N12345" and trip.get("planned_out") == 0 and trip.get("box") is True,
+                  "another flight followed: its own times, with none planned", str(trip))
+        # Stopped by hand: the box goes, and the Last flight key brings it back.
+        screen.json("/api/settings", {"follow": ""})
+        trip = wait_for(lambda: (lambda t: t if t and t.get("end") == "stopped" else None)(
+            screen.json("/api/status")[1].get("trip")), 5, 0.5) or {}
+        run.check(trip.get("box") is False and trip.get("key") is True, "stopped: the box gone, the key in its place",
+                  str(trip))
     finally:
         screen.json("/api/settings", {"calendar_url": "", "follow": original.get("follow", ""),
                                       "calendar_follow": original.get("calendar_follow", ""),

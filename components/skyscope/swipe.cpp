@@ -60,7 +60,7 @@ void Skyscope::show_swipe_() {
   const Chrome c = chrome_();
   if (!swipe_card_) {
     // The name, large, in the middle.
-    swipe_card_ = plain(lv_screen_active());
+    swipe_card_ = plain(glass_root_);
     lv_obj_set_size(swipe_card_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_style_bg_color(swipe_card_, lv_color_hex(c.card), 0);
     lv_obj_set_style_bg_opa(swipe_card_, LV_OPA_90, 0);
@@ -71,7 +71,7 @@ void Skyscope::show_swipe_() {
     lv_obj_center(swipe_card_);
     swipe_name_ = text(swipe_card_, ui::fonts.title, c.ink, "");
     // The dots, just above the strip.
-    swipe_dots_ = plain(lv_screen_active());
+    swipe_dots_ = plain(glass_root_);
     lv_obj_set_size(swipe_dots_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(swipe_dots_, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(swipe_dots_, ui::mm(1.2f), 0);

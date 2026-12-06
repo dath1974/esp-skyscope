@@ -50,6 +50,7 @@
 #include "../components/skyscope/today.h"
 #include "../components/skyscope/touch.h"
 #include "../components/skyscope/tour.h"
+#include "../components/skyscope/trip.h"
 #include "../components/skyscope/weather.h"
 #include "../components/skyscope/wifi_list.h"
 #include "../components/skyscope/pngrow.h"
@@ -1473,6 +1474,323 @@ static void test_beam() {
 // Following an aircraft (follow.h): what is asked for it, how it goes when out of reach, and the view moving with it.
 // Flights from a calendar (calendar.h): the calendar read a piece at a time, its zones, the flights named in its events,
 // and which leg is followed when.
+// The flight's times (trip.h): taken from the follower as it flies, the words the box shows, when the box and the
+// key show, and kept as JSON.
+// The calendar's view (calendar.h entries): repeating events at each time they fall, every event about now kept.
+static void test_calendar_view() {
+  using namespace sky::calendar;
+  auto day = [](int y, int m, int d) { return days_from_civil(y, m, d); };
+  auto wall = [&](int y, int m, int d, int h, int mi) { return day(y, m, d) * 86400 + h * 3600 + mi * 60; };
+  auto same = [](int64_t w) { return w; };
+  auto dates = [&](const std::vector<int64_t> &walls) {
+    std::string out;
+    for (int64_t w : walls) {
+      int y, m, d;
+      civil_from_days(floor_div(w, 86400), y, m, d);
+      char b[16];
+      std::snprintf(b, sizeof b, "%s%02d-%02d", out.empty() ? "" : " ", m, d);
+      out += b;
+    }
+    return out;
+  };
+  // Monday 7 December 2026, 09:00.
+  const int64_t monday = wall(2026, 12, 7, 9, 0);
+  const int64_t far = wall(2027, 12, 31, 0, 0);
+  CHECK(dates(occurrences(read_repeat("FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=5"), monday, far, 100, same)) ==
+        "12-07 12-09 12-11 12-14 12-16");
+  CHECK(dates(occurrences(read_repeat("FREQ=WEEKLY;INTERVAL=2"), monday, wall(2027, 1, 10, 0, 0), 100, same)) ==
+        "12-07 12-21 01-04");
+  CHECK(dates(occurrences(read_repeat("FREQ=DAILY;INTERVAL=3;UNTIL=20261216"), monday, far, 100, same)) ==
+        "12-07 12-10 12-13 12-16");
+  // UNTIL in UTC, against the event's own clock (here eight hours behind UTC): 09:00 on the 9th is 17:00Z.
+  auto pacific = [](int64_t w) { return w + 8 * 3600; };
+  CHECK(dates(occurrences(read_repeat("FREQ=DAILY;UNTIL=20261209T170000Z"), monday, far, 100, pacific)) ==
+        "12-07 12-08 12-09");
+  CHECK(dates(occurrences(read_repeat("FREQ=DAILY;UNTIL=20261209T165959Z"), monday, far, 100, pacific)) ==
+        "12-07 12-08");
+  // The second Tuesday, the last Friday, the 31st (in months that have one), and yearly.
+  CHECK(dates(occurrences(read_repeat("FREQ=MONTHLY;BYDAY=2TU;COUNT=3"), wall(2026, 12, 8, 9, 0), far, 100, same)) ==
+        "12-08 01-12 02-09");
+  CHECK(dates(occurrences(read_repeat("FREQ=MONTHLY;BYDAY=-1FR;COUNT=3"), wall(2026, 12, 25, 9, 0), far, 100,
+                          same)) == "12-25 01-29 02-26");
+  CHECK(dates(occurrences(read_repeat("FREQ=MONTHLY;BYMONTHDAY=31;COUNT=3"), wall(2026, 12, 31, 9, 0), far, 100,
+                          same)) == "12-31 01-31 03-31");
+  CHECK(dates(occurrences(read_repeat("FREQ=MONTHLY"), wall(2026, 12, 15, 9, 0), wall(2027, 3, 1, 0, 0), 100,
+                          same)) == "12-15 01-15 02-15");
+  CHECK(dates(occurrences(read_repeat("FREQ=YEARLY;COUNT=2"), wall(2026, 12, 7, 0, 0), far + 400 * 86400, 100,
+                          same)) == "12-07 12-07");
+  CHECK(dates(occurrences(read_repeat("FREQ=YEARLY;BYMONTH=1,7;BYDAY=1MO;COUNT=3"), wall(2027, 1, 4, 0, 0),
+                          far + 400 * 86400, 100, same)) == "01-04 07-05 01-03");
+  // No end: cut off at `to`, and at `most`.
+  CHECK(occurrences(read_repeat("FREQ=DAILY"), monday, monday + 9 * 86400, 100, same).size() == 10);
+  CHECK(occurrences(read_repeat("FREQ=DAILY"), monday, far, 7, same).size() == 7);
+  CHECK(occurrences(read_repeat("FREQ=SECONDLY"), monday, far, 7, same).size() == 1);
+  // The first day of a rule's week that is before the event itself is not an occurrence.
+  CHECK(dates(occurrences(read_repeat("FREQ=WEEKLY;BYDAY=MO,TH;COUNT=3"), wall(2026, 12, 10, 9, 0), far, 100,
+                          same)) == "12-10 12-14 12-17");
+
+  // A calendar as iCloud writes one, with its zone: a weekly meeting across the change to daylight time, one week
+  // left out and one moved, a canceled one, a day off, and a flight.
+  schedule::Zone home;
+  schedule::parse("PST8PDT,M3.2.0,M11.1.0", home);
+  const int64_t now = day(2027, 3, 3) * 86400 + 20 * 3600;  // Wednesday 3 March 2027, 12:00 in California
+  const std::string ics =
+      "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"
+      "BEGIN:VTIMEZONE\r\nTZID:America/Los_Angeles\r\n"
+      "BEGIN:DAYLIGHT\r\nTZOFFSETFROM:-0800\r\nTZOFFSETTO:-0700\r\nDTSTART:20070311T020000\r\n"
+      "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU\r\nEND:DAYLIGHT\r\n"
+      "BEGIN:STANDARD\r\nTZOFFSETFROM:-0700\r\nTZOFFSETTO:-0800\r\nDTSTART:20071104T020000\r\n"
+      "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n"
+      "BEGIN:VEVENT\r\nUID:standup\r\nSUMMARY:Standup\r\n"
+      "DTSTART;TZID=America/Los_Angeles:20270301T090000\r\nDTEND;TZID=America/Los_Angeles:20270301T091500\r\n"
+      "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=4\r\nEXDATE;TZID=America/Los_Angeles:20270308T090000\r\nEND:VEVENT\r\n"
+      "BEGIN:VEVENT\r\nUID:standup\r\nSUMMARY:Standup (late)\r\n"
+      "RECURRENCE-ID;TZID=America/Los_Angeles:20270315T090000\r\n"
+      "DTSTART;TZID=America/Los_Angeles:20270315T110000\r\nDTEND;TZID=America/Los_Angeles:20270315T111500\r\n"
+      "END:VEVENT\r\n"
+      "BEGIN:VEVENT\r\nUID:standup\r\nRECURRENCE-ID;TZID=America/Los_Angeles:20270322T090000\r\n"
+      "STATUS:CANCELLED\r\nDTSTART;TZID=America/Los_Angeles:20270322T090000\r\nEND:VEVENT\r\n"
+      "BEGIN:VEVENT\r\nUID:off\r\nSUMMARY:Day off\r\nDTSTART;VALUE=DATE:20270305\r\n"
+      "DTEND;VALUE=DATE:20270307\r\nEND:VEVENT\r\n"
+      "BEGIN:VEVENT\r\nUID:f\r\nSUMMARY:UA 1234 SFO-ORD\r\nDTSTART:20270304T150000Z\r\n"
+      "DTEND:20270304T190000Z\r\nEND:VEVENT\r\n"
+      "BEGIN:VEVENT\r\nUID:old\r\nSUMMARY:Long ago\r\nDTSTART:20250101T150000Z\r\nEND:VEVENT\r\n"
+      "END:VCALENDAR\r\n";
+  Reader r(now, home, "", true);
+  r.feed(ics.data(), ics.size());
+  const std::vector<Leg> legs = r.finish();
+  CHECK(legs.size() == 1 && legs[0].flight == "UA1234");
+  const Entries &e = r.entries();
+  std::string seen;
+  for (const Entry &en : e) seen += std::string(seen.empty() ? "" : " | ") + en.title;
+  CHECK(seen == "Standup | UA 1234 SFO-ORD | Day off | Standup (late)");
+  if (e.size() == 4) {
+    // 09:00 in California is 17:00 UTC before the change, 16:00 after it.
+    CHECK(e[0].start == wall(2027, 3, 1, 17, 0) && e[0].end == wall(2027, 3, 1, 17, 15));
+    CHECK(!std::strcmp(e[1].flight, "UA1234") && e[1].known && e[1].start == wall(2027, 3, 4, 15, 0));
+    CHECK(e[2].all_day && e[2].start == wall(2027, 3, 5, 8, 0) && e[2].end == wall(2027, 3, 7, 8, 0));
+    CHECK(e[3].start == wall(2027, 3, 15, 18, 0));
+  }
+  // The view's days, on the Skyscope's clock (California): Monday 1 March.
+  const int64_t mar1 = day(2027, 3, 1);
+  CHECK(day_of(wall(2027, 3, 2, 7, 59), home) == mar1 && day_of(wall(2027, 3, 2, 8, 0), home) == mar1 + 1);
+  CHECK(midnight(mar1, home) == wall(2027, 3, 1, 8, 0) && midnight(mar1 + 14, home) == wall(2027, 3, 15, 7, 0));
+  CHECK(week_of(mar1) == day(2027, 2, 28) && week_of(day(2027, 2, 28)) == day(2027, 2, 28));
+  CHECK(month_of(day(2027, 3, 17)) == mar1 && month_of(mar1, -3) == day(2026, 12, 1) &&
+        month_of(mar1, 10) == day(2028, 1, 1));
+  CHECK(day_title(mar1) == "Monday, March 1" && week_title(day(2027, 3, 3)) == "Feb 28 - Mar 6" &&
+        month_title(mar1) == "March 2027");
+  if (e.size() == 4) {
+    std::vector<size_t> monday = on_day(e, mar1, home), friday = on_day(e, mar1 + 4, home),
+                        saturday = on_day(e, mar1 + 5, home), sunday = on_day(e, mar1 + 6, home);
+    CHECK(monday.size() == 1 && span_on(e[monday[0]], mar1, home) == "09:00-09:15");
+    CHECK(friday.size() == 1 && span_on(e[friday[0]], mar1 + 4, home) == "All day");
+    CHECK(saturday.size() == 1 && sunday.empty());  // a day off on Friday and Saturday: its end is the Sunday's start
+    CHECK(on_day(e, mar1 + 3, home).size() == 1 && span_on(e[1], mar1 + 3, home) == "07:00-11:00");
+  }
+  Entry night;
+  night.start = wall(2027, 3, 1, 6, 0);  // 22:00 on 28 February in California
+  night.end = wall(2027, 3, 1, 17, 0);   // 09:00 on 1 March
+  CHECK(span_on(night, mar1 - 1, home) == "From 22:00" && span_on(night, mar1, home) == "To 09:00");
+  night.end = night.start;
+  CHECK(span_on(night, mar1 - 1, home) == "22:00");
+  // Without asking, none are kept.
+  Reader plain(now, home);
+  plain.feed(ics.data(), ics.size());
+  plain.finish();
+  CHECK(plain.entries().empty());
+  // A long title is cut where a whole character ends.
+  char cut[6];
+  copy_cut(cut, sizeof cut, "abc\xC3\xA9xyz");
+  CHECK(std::string(cut) == "abc\xC3\xA9");
+  copy_cut(cut, sizeof cut, "abcd\xC3\xA9");
+  CHECK(std::string(cut) == "abcd");
+}
+
+static void test_trip() {
+  using namespace sky::trip;
+  using sky::follow::Follower;
+  using sky::follow::Route;
+  schedule::Zone utc;
+  schedule::parse("UTC0", utc);
+  const int64_t start = calendar::days_from_civil(2026, 12, 1) * 86400 + 14 * 3600;  // Tuesday 14:00 UTC
+  const uint32_t ms0 = 5000000;
+  auto at = [&](int minutes) { return ms0 + (uint32_t) minutes * 60000u; };
+  auto unix_at = [&](int minutes) { return start + minutes * 60LL; };
+  Route route;
+  route.known = true;
+  route.from = "KSFO";
+  route.to = "KORD";
+  route.from_lat = 37.62;
+  route.from_lon = -122.38;
+  route.to_lat = 41.98;
+  route.to_lon = -87.90;
+  sky::feed::Flight plane;
+  plane.hex = "a1b2c3";
+  plane.callsign = "UAL1234";
+  plane.lat = route.from_lat;
+  plane.lon = route.from_lon;
+  plane.on_ground = true;
+  // A calendar's flight, found on the ground, taking off 17 minutes after its planned 14:05.
+  Trip t = begin("UA1234", unix_at(5), unix_at(5 + 255));
+  Follower f;
+  f.seen(plane, at(0));
+  update(t, f, route, at(0), unix_at(0));
+  CHECK(t.name == "UAL1234" && t.from == "KSFO" && t.to == "KORD" && !t.off && t.end == FLYING);
+  Lines l = lines(t, unix_at(0), utc);
+  CHECK(l.title == "UAL1234  KSFO-KORD");
+  CHECK(l.out == "Departure: planned 14:05  \xC2\xB7  not off yet");
+  CHECK(l.in == "Arrival: planned 18:20");
+  plane.on_ground = false;
+  plane.has_speed = true;
+  plane.speed = 160;
+  plane.has_altitude = true;
+  plane.altitude = 1500;
+  f.seen(plane, at(22));
+  update(t, f, route, at(22), unix_at(22));
+  CHECK(t.off == unix_at(22) && !t.off_found && t.eta && !t.first_eta);  // too slow yet for a first ETA
+  // At cruise, halfway: an ETA from the distance left and the speed, the approach's allowance on top.
+  plane.speed = 480;
+  plane.altitude = 37000;
+  plane.lat = 40.5;
+  plane.lon = -105.0;
+  f.seen(plane, at(140));
+  update(t, f, route, at(140), unix_at(140));
+  const double nm = geo::meters_between(40.5, -105.0, 41.98, -87.90) / geo::NM;
+  CHECK(std::llabs(t.eta - (unix_at(140) + (int64_t) (nm / 480 * 3600) + APPROACH_S)) <= 1);
+  CHECK(t.first_eta == t.eta);  // climbed away: the first ETA, kept (though the calendar's arrival is the meant one)
+  l = lines(t, unix_at(140), utc);
+  CHECK(l.out == "Departure: planned 14:05  \xC2\xB7  off 14:22, 17 min late");
+  CHECK(l.in.rfind("Arrival: planned 18:20  \xC2\xB7  ETA ", 0) == 0);
+  // Down at KORD: on the ground long enough to have landed, at the time it first touched down.
+  plane.on_ground = true;
+  plane.speed = 30;
+  plane.altitude = 0;
+  plane.lat = route.to_lat;
+  plane.lon = route.to_lon;
+  f.seen(plane, at(262));
+  f.seen(plane, at(275));
+  update(t, f, route, at(275), unix_at(275));
+  CHECK(t.end == LANDED && t.on == unix_at(262) && !t.eta);
+  l = lines(t, unix_at(275), utc);
+  CHECK(l.in == "Arrival: planned 18:20  \xC2\xB7  landed 18:22, on time");
+  // Ended: nothing changes after.
+  const Trip landed = t;
+  plane.on_ground = false;
+  f.seen(plane, at(300));
+  update(t, f, route, at(300), unix_at(300));
+  CHECK(t.end == LANDED && t.on == landed.on && t.off == landed.off);
+
+  // Followed by hand, found already flying: no plan, its first ETA once at speed, and it is lost.
+  {
+    Trip h = begin("N12345");
+    Follower g;
+    sky::feed::Flight p = plane;
+    p.callsign = "";
+    p.registration = "N12345";
+    p.on_ground = false;
+    p.speed = 420;
+    p.altitude = 31000;
+    p.lat = 40.5;
+    p.lon = -105.0;
+    p.has_heading = true;
+    p.heading = 80;
+    g.seen(p, at(0));
+    update(h, g, route, at(0), unix_at(0));
+    CHECK(h.name == "N12345" && h.off == unix_at(0) && h.off_found && h.first_eta && h.first_eta == h.eta);
+    l = lines(h, unix_at(0), utc);
+    CHECK(l.out == "Departure: flying by 14:00");
+    CHECK(l.in.rfind("Arrival: first ETA ", 0) == 0 && l.in.find("ETA") != l.in.rfind("ETA"));
+    // Out of reach for good (follow.h GIVE_UP_MS): lost, when last heard; not before it may end (a stale follower).
+    update(h, g, route, at(0) + follow::GIVE_UP_MS, unix_at(0) + follow::GIVE_UP_MS / 1000, false);
+    CHECK(h.end == FLYING);
+    update(h, g, route, at(0) + follow::GIVE_UP_MS, unix_at(0) + follow::GIVE_UP_MS / 1000);
+    CHECK(h.end == LOST && h.on == unix_at(0));
+    CHECK(lines(h, unix_at(800), utc).in.find("lost, last heard " + calendar::when(unix_at(0), unix_at(800), utc)) != std::string::npos);
+    // Stopped by hand instead.
+    Trip s = begin("N12345");
+    stop(s, unix_at(9));
+    CHECK(s.end == STOPPED && s.on == unix_at(9));
+    CHECK(lines(s, unix_at(9), utc).out == "Departure: not seen");
+    CHECK(lines(s, unix_at(9), utc).in == "Arrival: no longer followed");
+    CHECK(!Trip{}.any());
+  }
+  CHECK(against(unix_at(17), unix_at(0)) == "17 min late");
+  CHECK(against(unix_at(0), unix_at(5)) == "5 min early");
+  CHECK(against(unix_at(2), unix_at(0)) == "on time");
+  CHECK(against(unix_at(125), unix_at(0)) == "2 h 5 min late");
+  // An ETA right over the airport is now.
+  CHECK(eta(41.98, -87.90, 300, 41.98, -87.90, 1000) == 1000);
+
+  // The box while the flight flies, then 30 minutes from its landing, then the key 60 minutes; a tap and a recall.
+  {
+    Showing s;
+    on_begin(s);
+    CHECK(s.box(unix_at(0)) && !s.key(unix_at(0), true));
+    dismiss(s, unix_at(10), 60);
+    CHECK(!s.box(unix_at(10)) && s.key(unix_at(10), true) && s.key(unix_at(5000), true));  // while followed, for good
+    recall(s, unix_at(20), true, 30);
+    CHECK(s.box(unix_at(500)));
+    Trip done = t;  // landed at unix_at(262)
+    on_end(s, done, unix_at(275), 30, 60);
+    CHECK(s.box(unix_at(291)) && !s.box(unix_at(292)));
+    CHECK(!tick(s, unix_at(291), 60) && tick(s, unix_at(292), 60));
+    CHECK(!s.box(unix_at(292)) && s.key(unix_at(292), false) && s.key(unix_at(351), false) && !s.key(unix_at(352), false));
+    recall(s, unix_at(400), false, 30);
+    CHECK(s.box(unix_at(429)) && !s.box(unix_at(430)));
+    // Until dismissed, and a key for always.
+    on_begin(s);
+    on_end(s, done, unix_at(275), 0, 0);
+    CHECK(s.box(unix_at(100000)) && !tick(s, unix_at(100000), 0));
+    dismiss(s, unix_at(100000), 0);
+    CHECK(s.key(unix_at(10000000), false));
+    // Stopped by hand: the box goes, the key stays.
+    Trip stopped = begin("X1");
+    stop(stopped, unix_at(5));
+    on_begin(s);
+    on_end(s, stopped, unix_at(5), 30, 15);
+    CHECK(!s.box(unix_at(5)) && s.key(unix_at(19), false) && !s.key(unix_at(20), false));
+  }
+
+  // Kept as JSON, and only a trip as to_json writes it is taken back.
+  {
+    Showing s{unix_at(300), unix_at(360)};
+    JsonDocument doc;
+    to_json(t, s, doc.to<JsonObject>());
+    Trip back;
+    Showing shown;
+    CHECK(from_json(doc.as<JsonObjectConst>(), back, shown));
+    CHECK(back.asked == t.asked && back.name == t.name && back.to == "KORD" && back.planned_out == t.planned_out &&
+          back.off == t.off && back.on == t.on && back.end == LANDED && back.first_eta == t.first_eta);
+    CHECK(shown.box_until == s.box_until && shown.key_until == s.key_until);
+    doc["end"] = "crashed";
+    CHECK(!from_json(doc.as<JsonObjectConst>(), back, shown));
+    doc["end"] = "landed";
+    doc["asked"] = "";
+    CHECK(!from_json(doc.as<JsonObjectConst>(), back, shown));
+    doc["asked"] = "UA1234";
+    doc["off"] = "soon";
+    CHECK(!from_json(doc.as<JsonObjectConst>(), back, shown));
+    JsonDocument empty;
+    CHECK(!from_json(empty.as<JsonObjectConst>(), back, shown));
+  }
+  // The settings: minutes, 0 for until dismissed and always.
+  {
+    Settings c;
+    std::string error;
+    CHECK(c.flight_box_min == 30 && c.flight_key_min == 60);
+    JsonDocument change;
+    change["flight_box_min"] = 0;
+    change["flight_key_min"] = 10080;
+    CHECK(apply(change.as<JsonObjectConst>(), c, error) && c.flight_box_min == 0 && c.flight_key_min == 10080);
+    change["flight_box_min"] = 1441;
+    CHECK(!apply(change.as<JsonObjectConst>(), c, error) && error == "flight_box_min");
+    change["flight_box_min"] = 5;
+    change["flight_key_min"] = -1;
+    CHECK(!apply(change.as<JsonObjectConst>(), c, error) && error == "flight_key_min");
+  }
+}
+
 static void test_calendar() {
   using namespace calendar;
   // The calendar of days.
@@ -4202,10 +4520,10 @@ static void test_mock_answers() {
   CHECK(follow::read_routeset(route_answer.c_str(), route_answer.size(), doc, mock, route, error) && route.known && route.from == "KTST" && route.to == "KFAR");
   // A calendar of flights (calendar.h), read at the mock's time: an aircraft of the mock's due now, a flight later.
   const std::string cal = read("calendar", ".ics");
-  calendar::Reader reader(1793347800, schedule::Zone{});
+  calendar::Reader reader(1793347800, schedule::Zone{}, "", true);
   reader.feed(cal.data(), cal.size());
   const std::vector<calendar::Leg> legs = reader.finish();
-  CHECK(reader.calendar() && reader.events() == 3 && legs.size() == 2);
+  CHECK(reader.calendar() && reader.events() == 5 && legs.size() == 2 && reader.entries().size() == 8);
   if (legs.size() == 2) {
     CHECK(legs[0].flight == "NORTH5" && legs[0].departs == 1793347800 + 600 && legs[1].flight == "UA1234");
     const calendar::Step step = calendar::next_step(legs, 1793347800, 30 * 60, "", "", 0, false);
@@ -4239,6 +4557,8 @@ int main(int argc, char **argv) {
   test_providers();
   test_follow();
   test_calendar();
+  test_trip();
+  test_calendar_view();
   test_climb_text();
   test_pick();
   test_menu();

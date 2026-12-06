@@ -49,6 +49,7 @@ struct Row {
   size_t most = 0;  // bytes the keyboard takes; 0 for its pad's own
   bool speaker = false;  // only on a Skyscope with a speaker (settings.h speaker_fitted)
   bool radio = false;    // only on a Skyscope with a radio (settings.h radio_fitted)
+  bool big = false;      // only on a big glass (settings.h big_glass)
 };
 
 // The radio's gains as a row's choices: automatic, then every one the tuner has, its value in tenths of a dB.
@@ -162,6 +163,17 @@ inline const std::vector<Row> &rows() {
        .pad = WHOLE, .unit = " min",
        .hint = "Minutes of the followed aircraft's track, up to 1440; 0 for its whole flight",
        .needs = {"follow"}},
+      // The flight's times (trip.h): the box along the bottom after it lands, then the Last flight key.
+      {.key = "flight_box_min", .name = "Times after landing", .kind = NUMBER,
+       .choices = {{"5", "5 min"}, {"15", "15 min"}, {"30", "30 min"}, {"60", "1 hour"}, {"120", "2 hours"},
+                   {"0", "Until dismissed"}},
+       .pad = WHOLE, .unit = " min",
+       .hint = "Minutes the flight's times stay after it lands, up to 1440; 0 until a tap dismisses them"},
+      {.key = "flight_key_min", .name = "Last flight key", .kind = NUMBER,
+       .choices = {{"5", "5 min"}, {"15", "15 min"}, {"30", "30 min"}, {"60", "1 hour"}, {"240", "4 hours"},
+                   {"1440", "1 day"}, {"10080", "1 week"}, {"0", "Always"}},
+       .pad = WHOLE, .unit = " min",
+       .hint = "Minutes the key that brings the last flight's times back stays, up to 10080; 0 for always"},
 
       // Source: where the aircraft come from.
       {"feed", "Source", TEXT,
@@ -213,6 +225,9 @@ inline const std::vector<Row> &rows() {
       // Another way up restarts the Skyscope when the menu is saved.
       {"rotation", "Rotation", NUMBER,
        {{"0", "0\xC2\xB0"}, {"90", "90\xC2\xB0"}, {"180", "180\xC2\xB0"}, {"270", "270\xC2\xB0"}}},
+      // On a big glass, the calendar beside the map (calpage.cpp); on or off restarts the Skyscope when saved.
+      {.key = "calendar_panel", .name = "Calendar", .kind = TEXT,
+       .choices = {{"off", "Off"}, {"day", "Day"}, {"week", "Week"}, {"month", "Month"}}, .big = true},
 
       // Sound: the speaker, on a Skyscope that has one.
       {.key = "volume", .name = "Volume", .kind = NUMBER,
@@ -274,12 +289,13 @@ inline size_t most_typed(const Row &row) {
 }
 
 // Whether a row shows for `s`: it applies to the map and to this Skyscope (the sound only with a speaker, the gain
-// only with a radio), the flags it needs are on and the words it needs are set (the followed aircraft's label and
+// only with a radio, the calendar beside the map only on a big glass), the flags it needs are on and the words it needs are set (the followed aircraft's label and
 // track only while an aircraft is followed).
 inline bool applies(const Row &row, const Settings &s) {
   if (!(row.maps & bit(s.map))) return false;
   if (row.speaker && !speaker_fitted) return false;
   if (row.radio && !radio_fitted) return false;
+  if (row.big && !big_glass) return false;
   if (row.needs.empty()) return true;
   JsonDocument doc;
   to_json(s, doc.to<JsonObject>());

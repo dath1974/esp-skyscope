@@ -267,6 +267,14 @@ void Skyscope::use_settings_(const Settings &s) {
     this->set_timeout(400, []() { App.safe_reboot(); });
     return;
   }
+  // So does the calendar beside the map on a big glass, put there or taken away: the map's part of the glass changes.
+  if (big_glass && ui_built_ && (s.calendar_panel != PANEL_OFF) != (settings_.calendar_panel != PANEL_OFF)) {
+    settings_ = s;
+    save_settings_();
+    ESP_LOGI(TAG, "The calendar %s the map: restarting", s.calendar_panel != PANEL_OFF ? "beside" : "no longer beside");
+    this->set_timeout(400, []() { App.safe_reboot(); });
+    return;
+  }
   const bool frame_changed = s.lat != settings_.lat || s.lon != settings_.lon || s.range_nm != settings_.range_nm ||
                              s.map != settings_.map || s.custom_url != settings_.custom_url ||
                              s.theme != settings_.theme || s.map_brightness != settings_.map_brightness ||
@@ -346,7 +354,7 @@ void Skyscope::restyle_() {
   lv_obj_set_style_text_color(card_photo_credit_, lv_color_hex(c.muted), 0);
   lv_obj_set_style_text_color(card_after_, lv_color_hex(c.muted), 0);
   lv_obj_set_style_line_color(card_arrow_, lv_color_hex(c.muted), 0);
-  for (lv_obj_t *key : {route_key_, own_key_, plane_key_}) {
+  for (lv_obj_t *key : {trip_key_, route_key_, own_key_, plane_key_}) {
     if (!key) continue;
     lv_obj_set_style_bg_color(key, lv_color_hex(c.card), 0);
     // Its symbol's lines and rings in the ink, its dot filled with it.
@@ -358,6 +366,13 @@ void Skyscope::restyle_() {
       lv_obj_set_style_bg_color(part, lv_color_hex(c.ink), 0);
     }
   }
+  // The flight's times, as the card.
+  lv_obj_set_style_bg_color(trip_box_, lv_color_hex(c.card), 0);
+  lv_obj_set_style_border_color(trip_box_, lv_color_hex(c.muted), 0);
+  lv_obj_set_style_border_width(trip_box_, std::max(1, ui::px(1)), 0);
+  lv_obj_set_style_border_opa(trip_box_, radar ? LV_OPA_COVER : LV_OPA_40, 0);
+  lv_obj_set_style_radius(trip_box_, radar ? 0 : ui::px(8), 0);
+  for (lv_obj_t *t : {trip_title_, trip_out_, trip_in_}) lv_obj_set_style_text_color(t, lv_color_hex(c.ink), 0);
   lv_obj_set_style_bg_color(alert_, lv_color_hex(c.card), 0);
   lv_obj_set_style_text_color(alert_text_, lv_color_hex(c.ink), 0);
   lv_obj_set_style_bg_color(card_follow_, lv_color_hex(c.accent), 0);
@@ -558,6 +573,7 @@ void Skyscope::setup() {
   ui::fonts.title = font_title_ ? font_title_->get_lv_font() : ui::fonts.label;
   load_settings_();
   load_stats_();
+  load_trip_();
   reshow_();
   use_timezone_();
   {
@@ -670,9 +686,11 @@ void Skyscope::loop() {
     refresh_picker_();  // a search answered, a scan given up
     refresh_weather_();
     refresh_today_();
+    refresh_calendar_();
     refresh_radio_page_();
     take_alerts_(now);
     calendar_tick_();
+    trip_tick_(now);
     if (now - stats_saved_at_ >= STATS_SAVE_MS) save_stats_();
   }
 }
@@ -691,6 +709,16 @@ void Skyscope::build_ui_() {
   if (lvgl_) lvgl_->set_rotation(settings_.rotation);
   width_ = lv_display_get_horizontal_resolution(display);
   height_ = lv_display_get_vertical_resolution(display);
+  screen_width_ = width_;
+  screen_height_ = height_;
+  // On a big glass the calendar may take part of it (calpage.cpp): along the bottom standing up, down the right lying
+  // down; the map has the rest, from the top left, and is laid out as on a glass of that size.
+  big_glass = std::min(native_width_, native_height_) >= BIG_GLASS_PX;
+  const bool calendar_beside = big_glass && settings_.calendar_panel != PANEL_OFF;
+  if (calendar_beside) {
+    if (height_ >= width_) height_ = height_ * 3 / 5;
+    else width_ = width_ * 3 / 5;
+  }
   ui::shape = {width_, height_, round_};
   const size_t pixels = (size_t) width_ * height_;
   canvas_buffer_ = static_cast<uint16_t *>(heap_caps_calloc(pixels, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
@@ -704,6 +732,15 @@ void Skyscope::build_ui_() {
   // The map's canvas covers the whole screen: a background under it would be filled and covered again in every frame.
   lv_obj_set_style_bg_opa(screen, LV_OPA_TRANSP, 0);
   lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
+  // With the calendar beside it, the map and all on it in a part of their own, the map's size, so that what lies along
+  // its edges lies along the map's.
+  glass_root_ = screen;
+  if (calendar_beside) {
+    glass_root_ = widgets::plain(screen);
+    lv_obj_set_size(glass_root_, width_, height_);
+    lv_obj_set_pos(glass_root_, 0, 0);
+    screen = glass_root_;
+  }
 
   canvas_ = lv_canvas_create(screen);
   lv_canvas_set_buffer(canvas_, canvas_buffer_, width_, height_, LV_COLOR_FORMAT_RGB565);
@@ -807,6 +844,14 @@ void Skyscope::build_ui_() {
   lv_obj_set_style_max_width(status_, glass::page_width(ui::shape, ui::px(6)), 0);
   lv_label_set_long_mode(status_, LV_LABEL_LONG_WRAP);
   lv_obj_remove_flag(status_, LV_OBJ_FLAG_CLICKABLE);
+  // With a calendar, a tap on the status line (where its next flight shows) opens it (calpage.cpp).
+  lv_obj_add_event_cb(status_, [](lv_event_t *e) {
+    auto *self = static_cast<Skyscope *>(lv_event_get_user_data(e));
+    self->defer([self]() { self->open_calendar_(); });
+  }, LV_EVENT_CLICKED, this);
+
+  // The flight's times (tripbox.cpp), where the card opens: made first, so an open card lies over it.
+  build_trip_box_(screen);
 
   // The card of the aircraft picked.
   card_ = panel(screen);
@@ -897,6 +942,13 @@ void Skyscope::build_ui_() {
   // Small round keys, each just around a symbol drawn in it (the route, and a sight on the aircraft), both symbols inside
   // the same circle; a finger's touch is taken a little beyond the key (round_key_).
   const int side = ui::mm(3.45f), across = side * 13 / 10;
+  // At their top, the last flight's times again (tripbox.cpp): shown on its own once following has stopped.
+  trip_key_ = round_key_(follow_keys_, across);
+  draw_trip_symbol_(trip_key_, side);
+  lv_obj_add_event_cb(trip_key_, [](lv_event_t *e) {
+    auto *self = static_cast<Skyscope *>(lv_event_get_user_data(e));
+    self->defer([self]() { self->recall_trip_(); });
+  }, LV_EVENT_CLICKED, this);
   route_key_ = round_key_(follow_keys_, across);
   draw_route_symbol_(route_key_, side);
   own_key_ = round_key_(follow_keys_, across);
@@ -919,16 +971,9 @@ void Skyscope::build_ui_() {
   }, LV_EVENT_CLICKED, this);
   lv_obj_update_layout(follow_keys_);
   // Low on the left, clear of the strip along the bottom whose swipes change the map (swipe.h) and of the credits over
-  // it. On round glass the corner is not there: in from the edge as far as the circle needs at that height.
-  {
-    const int bottom = ui::mm(swipe::STRIP_MM + 2.5f);
-    int left = ui::mm(1.5f);
-    if (ui::shape.round) {
-      const double r = width_ / 2.0, below = height_ - bottom - r;  // the keys' foot below the circle's middle
-      left = (int) std::ceil(r - std::sqrt(std::max(0.0, r * r - below * below))) + ui::mm(1);
-    }
-    lv_obj_align(follow_keys_, LV_ALIGN_BOTTOM_LEFT, left, -bottom);
-  }
+  // it (place_follow_keys_; above the flight's times while they show).
+  follow_keys_bottom_ = -1;
+  place_follow_keys_(ui::mm(swipe::STRIP_MM + 2.5f));
   lv_obj_add_flag(follow_keys_, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_event_cb(card_, [](lv_event_t *e) {
     auto *self = static_cast<Skyscope *>(lv_event_get_user_data(e));
@@ -989,9 +1034,12 @@ void Skyscope::build_ui_() {
     if (!self->install_.busy() && !self->resetting_ && self->joining_.empty()) self->open_menu_();
   }, LV_EVENT_LONG_PRESSED, this);
 
+  // The calendar beside the map, on the rest of a big glass.
+  if (calendar_beside) build_calendar_panel_();
+
   ui_built_ = true;
   restyle_();
-  ESP_LOGI(TAG, "Glass %d x %d", width_, height_);
+  ESP_LOGI(TAG, "Glass %d x %d%s", width_, height_, calendar_beside ? ", the calendar beside it" : "");
   if (panel_te_pin_ >= 0) panel_sync::start(panel_te_pin_);
   view::set_beam_painter(view_, [this](float was, float now, const plan::Box &box) { painter_.paint(was, now, box); });
   lv_display_add_event_cb(display, frame_start, LV_EVENT_REFR_START, nullptr);
@@ -1980,6 +2028,11 @@ void Skyscope::update_status_(uint32_t now) {
   }
   set_text(status_, status);
   set_status_color_(color);
+  // A tap on it opens the calendar, while there is one; else it is the map's.
+  if (settings_.calendar_url.empty() == lv_obj_has_flag(status_, LV_OBJ_FLAG_CLICKABLE)) {
+    if (settings_.calendar_url.empty()) lv_obj_remove_flag(status_, LV_OBJ_FLAG_CLICKABLE);
+    else lv_obj_add_flag(status_, LV_OBJ_FLAG_CLICKABLE);
+  }
 }
 }  // namespace esphome::skyscope
 
@@ -1994,6 +2047,10 @@ void Skyscope::calendar_tick_() {
     if (shared_.calendar_rev != legs_rev_) {
       legs_rev_ = shared_.calendar_rev;
       legs_ = shared_.calendar.legs;
+      entries_ = shared_.calendar.entries;
+      calendar_read_at_ = shared_.calendar.read_at;
+      calendar_error_ = shared_.calendar.error;
+      entries_rev_++;
     }
   }
   const time_t now = ::time(nullptr);
@@ -2049,6 +2106,7 @@ void Skyscope::follow_tick_(uint32_t now) {
   // has been awake on its network long enough to have asked for the aircraft again.
   if (asked && settled && (phase == follow::LANDED || phase == follow::GAVE_UP)) {
     ESP_LOGI(TAG, "%s: following stops", follow::status(follower_, settings_.follow, now).c_str());
+    trip_tick_(now);  // its times take the landing before the follow goes, or it would read as stopped by hand
     Settings s = settings_;
     s.follow.clear();
     s.follow_hex.clear();
@@ -2304,12 +2362,19 @@ void Skyscope::draw_own_symbol_(lv_obj_t *key, int side) {
 
 void Skyscope::refresh_follow_keys_() {
   if (!follow_keys_) return;
-  // Not over an aircraft card, which lies along the bottom too.
-  const bool shown = following_() && !menu_ && !asleep_ && lv_obj_has_flag(card_, LV_OBJ_FLAG_HIDDEN);
+  // Not over an aircraft card, which lies along the bottom too. The last flight's key shows on its own too, after
+  // following has stopped (tripbox.cpp).
+  const bool trip_key = trip_key_shown_;
+  const bool shown = (following_() || trip_key) && !menu_ && !asleep_ && lv_obj_has_flag(card_, LV_OBJ_FLAG_HIDDEN);
   set_shown(follow_keys_, shown);
   if (!shown) return;
-  set_shown(route_key_, route_.known);
-  set_shown(own_key_, settings_.own_range_nm > 0 && settings_.own_range_nm != settings_.range_nm);
+  // Above the flight's times while they show.
+  const int bottom = ui::mm(swipe::STRIP_MM + 2.5f);
+  place_follow_keys_(trip_box_height_ ? std::max(bottom, trip_box_height_ + ui::px(8) + ui::mm(1.5f)) : bottom);
+  set_shown(trip_key_, trip_key);
+  set_shown(route_key_, following_() && route_.known);
+  set_shown(plane_key_, following_());
+  set_shown(own_key_, following_() && settings_.own_range_nm > 0 && settings_.own_range_nm != settings_.range_nm);
 }
 
 void Skyscope::show_route_() {

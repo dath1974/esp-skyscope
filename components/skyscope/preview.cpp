@@ -140,7 +140,7 @@ bool Skyscope::freeze_() {
   lv_draw_buf_t buf;
   const bool taken =
       lv_draw_buf_init(&buf, width_, height_, LV_COLOR_FORMAT_RGB565, width_ * 2, frozen_, bytes) == LV_RESULT_OK &&
-      lv_snapshot_take_to_draw_buf(lv_screen_active(), LV_COLOR_FORMAT_RGB565, &buf) == LV_RESULT_OK;
+      lv_snapshot_take_to_draw_buf(glass_root_, LV_COLOR_FORMAT_RGB565, &buf) == LV_RESULT_OK;
   for (size_t i = 0; i < 5; ++i)
     if (shown[i]) lv_obj_remove_flag(over[i], LV_OBJ_FLAG_HIDDEN);
   // Without it, the map alone.
@@ -172,7 +172,7 @@ void Skyscope::end_pinch_() {
   // The bar: Cancel, the range and the time left, and Save; along the bottom, so most of the map shows.
   menu_settings_ = settings_;  // the keys' colors (menu.cpp button_)
   const Chrome c = chrome_();
-  preview_bar_ = plain(lv_screen_active());
+  preview_bar_ = plain(glass_root_);
   lv_obj_set_size(preview_bar_, glass::page_width(ui::shape, ui::mm(1)), LV_SIZE_CONTENT);
   ui::hug_edge(preview_bar_, LV_ALIGN_BOTTOM_MID, 0, -ui::mm(1));
   lv_obj_set_style_bg_color(preview_bar_, lv_color_hex(c.card), 0);
