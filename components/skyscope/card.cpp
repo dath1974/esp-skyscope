@@ -14,6 +14,7 @@
 #include <esp_vfs_fat.h>
 #include <ff.h>
 #include <diskio_sdmmc.h>  // after ff.h, whose types it uses
+#include <sd_protocol_defs.h>
 #include <sdmmc_cmd.h>
 #ifdef CONFIG_IDF_TARGET_ESP32P4
 #include <sd_pwr_ctrl_by_on_chip_ldo.h>
@@ -82,6 +83,18 @@ bool write_all(int fd, const uint8_t *from, size_t n) {
 }
 }  // namespace
 
+#ifdef CONFIG_IDF_TARGET_ESP32P4
+// The Wi-Fi chip hangs on the controller's other slot. When the card's slot is given back (no card in it, say), ESP-IDF
+// 6.1 goes on taking it for the slot in use, and throws away the Wi-Fi chip's next sign that it has something to say:
+// the first scan's answer never came, and the Skyscope joined its network half a minute late. So the slot is kept, and
+// given back only as the card is tried again, which takes it anew at once.
+bool slot_kept = false;
+esp_err_t keep_slot(int) {
+  slot_kept = true;
+  return ESP_OK;
+}
+#endif
+
 // Clusters of 32 KB: a tile (most are 10 to 40 KB) wastes little, and the FAT of a large card stays small enough to
 // read its free space quickly.
 constexpr size_t CLUSTER_BYTES = 32 * 1024;
@@ -104,6 +117,7 @@ bool mount(const Config &c, std::string &error, bool format) {
     }
   }
   if (power) host.pwr_ctrl_handle = power;
+  host.deinit_p = keep_slot;
 #endif
   sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
   slot.width = c.width;
@@ -145,6 +159,10 @@ bool mount(const Config &c, std::string &error, bool format) {
   for (size_t i = 0; i < tries.size(); ++i) {
     host.max_freq_khz = tries[i].khz;
     slot.width = tries[i].width;
+#ifdef CONFIG_IDF_TARGET_ESP32P4
+    if (slot_kept) sdmmc_host_deinit_slot(c.slot);
+    slot_kept = false;
+#endif
     err = esp_vfs_fat_sdmmc_mount(sky::card::ROOT, &host, &slot, &m, &card_);
     if (err == ESP_OK || err == ESP_FAIL || err == ESP_ERR_TIMEOUT || err == ESP_ERR_NOT_FOUND) break;
     card_ = nullptr;

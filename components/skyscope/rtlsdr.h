@@ -1,10 +1,12 @@
 #pragma once
 // An RTL2832U USB radio with a Rafael R820T or R820T2 tuner (the FlightAware Pro Stick and Pro Stick Plus, and most
 // RTL-SDR sticks), driven straight over ESP-IDF's USB host: set up to hand over raw I/Q samples, tuned, and streamed.
-// radio.cpp runs it.
+// radio.cpp runs it. (Empty on a Skyscope without a radio: ESPHome includes every header, and ESP-IDF has no USB host
+// of its own from 6.0 on.)
 //
 // Neither chip has a public datasheet. The registers and their values are those the osmocom rtl-sdr project found and
 // documented (librtlsdr, its r82xx tuner driver); the code that writes them is the Skyscope's own.
+#ifdef USE_SKYSCOPE_RADIO
 #include <usb/usb_host.h>
 
 #include <cstdint>
@@ -81,3 +83,4 @@ class Dongle {
 };
 
 }  // namespace esphome::skyscope::rtl
+#endif

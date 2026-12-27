@@ -1881,7 +1881,8 @@ void Skyscope::update_status_(uint32_t now) {
     // The network ESPHome is trying: the one saved by the setup page, Improv or the menu.
     std::string name;
     if (wifi::global_wifi_component && wifi::global_wifi_component->has_sta()) {
-      const StringRef ssid = wifi::global_wifi_component->get_sta().get_ssid();
+      const wifi::WiFiAP ap = wifi::global_wifi_component->get_sta();  // kept: the name below points into it
+      const StringRef ssid = ap.get_ssid();
       name.assign(ssid.c_str(), ssid.size());
     }
     body = (name.empty() ? std::string("Joining the Wi-Fi network") : "Joining \"" + name + "\"") +

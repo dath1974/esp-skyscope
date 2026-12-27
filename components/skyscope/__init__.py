@@ -258,9 +258,6 @@ async def to_code(config):
         cg.add(var.set_firmware(await cg.get_variable(config[CONF_UPDATE_ID])))
     # Told when firmware comes in by ESPHome's own ways too (sent from a computer), to say it is updating.
     ota.request_ota_state_listeners()
-    if esp32.get_esp32_variant() == esp32.VARIANT_ESP32P4:
-        # The picture is turned by the program, not the P4's graphics hardware, which can freeze (ppa.cpp).
-        cg.add_build_flag("-Wl,--wrap=ppa_register_client")
     if CONF_COPROCESSOR_UPDATE_ID in config:
         cg.add(var.set_coprocessor(await cg.get_variable(config[CONF_COPROCESSOR_UPDATE_ID])))
     if radio := config.get(CONF_RADIO):
@@ -299,6 +296,8 @@ async def to_code(config):
         cg.add(var.set_speaker(await cg.get_variable(config[CONF_SPEAKER])))
         if CONF_MEDIA_PLAYER in config:
             cg.add(var.set_media_player(await cg.get_variable(config[CONF_MEDIA_PLAYER])))
+    # Room in ESPHome's list for every network the Skyscope keeps (wifi_list.h, MOST): it drops what does not fit.
+    wifi.request_wifi_network_slots(8)
     wifi.request_wifi_scan_results_listener()
     wifi.request_wifi_scan_results()
     if CONF_BRIGHTNESS_OUTPUT in config:
@@ -317,6 +316,10 @@ async def to_code(config):
     # those it names gives it the plain C headers. Nothing else in the build asks for it but JPEGDEC, which then also
     # compiles its reading from files, unused.
     cg.add_build_flag("-D__MCUXPRESSO")
+    if esp32.get_esp32_variant() == esp32.VARIANT_ESP32P4:
+        # fills.cpp says why (-u: nothing else asks the linker for that file)
+        cg.add_build_flag("-Wl,--wrap=lv_draw_ppa_init")
+        cg.add_build_flag("-Wl,-u,__wrap_lv_draw_ppa_init")
     # JPEGDEC uses the S3's vector instructions (esp-dsp's, below) only where it sees Arduino's name for the ESP32;
     # nothing else in the build looks for that name (ESP-IDF, ESPHome, LVGL, esp-dsp, pngle). With it a JPEG decodes
     # 25 to 45% quicker: on the AMOLED, a sectional chart's map in 662 ms rather than 867, an IFR low one's in 260 rather

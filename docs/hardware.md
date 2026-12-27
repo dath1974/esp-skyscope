@@ -99,8 +99,15 @@ the C6, and an outside antenna, which must be plugged in. It has a firmware of i
 (`waveshare-p4-nano-db-101`): with the other's, the Skyscope never gets past its start and restarts
 every few seconds.
 
+Its firmware is built without the radio: to use a stick on its USB-A port, take the two lines
+`skyscope:` and `radio: !remove` out of `boards/waveshare-p4-nano-db-101.yaml` and build it.
+
+The C5's own firmware is this project's build, not ESPHome's: `boards/esp-hosted/README.md` says why,
+and what to do for a C5 that no longer starts.
+
 The panel stands up (800 across); Waveshare's own demos turn it upside down. The WIFI6-DB's firmware
-starts in landscape (90°), turned in software, and its Rotation setting takes any of the four.
+starts in landscape (90°), turned by the P4's graphics hardware, and its Rotation setting takes any of
+the four.
 
 ## The map card's slot
 

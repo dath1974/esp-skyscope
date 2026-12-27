@@ -40,12 +40,13 @@ esp32:
     # The program runs from PSRAM, not flash, so writing the flash (an update, a saved setting) need not turn off the
     # cache that the flash and the PSRAM share: with it off, the panel's frame could not be read from the PSRAM and
     # the glass flashed through the whole of an update.
-    # The cache reads the PSRAM 128 bytes at a time, not 64: the map is drawn from long rows of pixels there, and a
-    # frame of aircraft over it takes up to a fifth less time. A cache of 256 KB (not 128) took up to a quarter off
-    # again, but its 128 KB more come out of the internal RAM that the radio and the card need too.
+    # The cache reads the PSRAM 64 bytes at a time: ESPHome lines LVGL's buffers up for that, and LVGL's use of the P4's
+    # graphics hardware does not build with any other. (128 drew a frame of aircraft in up to a fifth less time, before
+    # LVGL used that hardware.) A cache of 256 KB (not 128) took up to a quarter off, but its 128 KB more come out of
+    # the internal RAM that the radio and the card need too.
     sdkconfig_options:
       CONFIG_SPIRAM_XIP_FROM_PSRAM: y
-      CONFIG_CACHE_L2_CACHE_LINE_128B: y
+      CONFIG_CACHE_L2_CACHE_LINE_64B: y
 
 psram:
   mode: hex
@@ -78,8 +79,8 @@ update:
     id: coprocessor
     name: Wi-Fi chip firmware
     type: embedded
-    path: boards/esp-hosted/network_adapter_esp32c6-2.12.13.bin
-    sha256: 09e4ed4ff648444ad045c1d934825af407648f58898586ce9f4275e53fdb23f6
+    path: boards/esp-hosted/network_adapter_esp32c6-3.1.0.bin
+    sha256: 4ac31b47eb3bf7e239e657173dcb317433a2cc7799a4ec518aeda9856d06d614
 
 i2c:
   id: touch_bus

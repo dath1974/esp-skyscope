@@ -145,6 +145,9 @@ inline bool holds(const Box &outer, const Box &inner) {
 inline Box moved(const Box &b, float dx, float dy) {
   return {b.x + (int) std::floor(dx), b.y + (int) std::floor(dy), b.w + 1, b.h + 1};
 }
+// Where in a track (x, y, x, y ...) the part begins that an aircraft gliding on moves: its last line, from the place
+// before the last to the aircraft itself. The rest lies still until the next report.
+inline size_t gliding_from(size_t track_values) { return track_values >= 4 ? (track_values / 2 - 2) * 2 : 0; }
 // A label's place beside its aircraft: to the right of the marker, its middle on the aircraft's height; to the left where the
 // right has no room; and kept inside the frame.
 inline Box label_box(Point c, int reach, int w, int h, int frame_w, int frame_h, int gap) {

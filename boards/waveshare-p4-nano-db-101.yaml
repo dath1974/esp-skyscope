@@ -11,6 +11,15 @@ packages:
 # right firmware on the C5, and so for ever.
 esp32:
   watchdog_timeout: 60s
+  framework:
+    # Drawing waits on the PSRAM more than on anything else. At 250 MHz (not 200; production P4s take it) and with a
+    # cache of 256 KB (not 128), the whole glass is drawn in 103 ms, not 136. The cache's 128 KB more come out of the
+    # internal RAM, which has them to spare without the radio (below).
+    sdkconfig_options:
+      CONFIG_SPIRAM_SPEED_200M: n
+      CONFIG_SPIRAM_SPEED_250M: y
+      CONFIG_CACHE_L2_CACHE_128KB: n
+      CONFIG_CACHE_L2_CACHE_256KB: y
 
 esp32_hosted:
   variant: ESP32C5
@@ -24,8 +33,13 @@ logger:
 lvgl:
   rotation: 90
 
+# Built without the radio (an RTL-SDR stick on the USB-A port), which the other NANO has: its code, its tasks and the
+# USB host stay out. To have it again, take these two lines out; its settings are in waveshare-p4-nano-101.yaml.
+skyscope:
+  radio: !remove
+
 # The C5's own firmware travels in this one, as the C6's does (boards/esp-hosted/README.md).
 update:
   - id: !extend coprocessor
-    path: boards/esp-hosted/network_adapter_esp32c5-2.12.13.bin
-    sha256: 7bf633444268ce51c6c1a6859c6276fbb857634c735012a75572c40ab201c94d
+    path: boards/esp-hosted/network_adapter_esp32c5-3.1.0.bin
+    sha256: fdb98e0da3d5e1f27861899bb4876673e2ca600dc9a577cab0832cfd5f26602d

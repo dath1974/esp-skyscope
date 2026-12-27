@@ -73,7 +73,7 @@ CHURN ?= 0
 ASLEEP ?= 0
 # The ESPHome the firmware is built with, here and for a release
 # (release.yml): `make firmware-esphome` installs it.
-ESPHOME_VERSION := 2026.10.1
+ESPHOME_VERSION := 2026.12.2
 # The firmware's version, as release.yml reads it: a release's tag is
 # v<this>.
 SKYSCOPE_VERSION = $(shell sed -nE 's/^  version: "?([^"]+)"?$$/\1/p' \
@@ -104,6 +104,10 @@ firmware:
 	    { echo "boards/$(BOARD).yaml carries ESP-Hosted $$want for its" \
 	      "Wi-Fi chip; this ESPHome builds $$have:" \
 	      "boards/esp-hosted/README.md"; exit 2; }; }
+	@c5=$$(sed -nE 's|^ *path: (.*_esp32c5-.*\.bin)$$|\1|p' boards/$(BOARD).yaml); \
+	test -z "$$c5" || python3 tools/c5_table.py "$$c5" 0xc000 || \
+	  { echo "The C5 would never start again on it:" \
+	    "boards/esp-hosted/README.md"; exit 2; }
 	esphome -s board $(BOARD) compile skyscope.yaml
 
 firmware-all:

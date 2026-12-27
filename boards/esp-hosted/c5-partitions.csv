@@ -1,0 +1,12 @@
+# How the flash of Waveshare's dual-band NANO's ESP32-C5 is laid out, as read from the chip (the table itself is at
+# 0xc000). tools/build_c5_firmware.sh builds the C5's firmware against it.
+# Name,          Type, SubType, Offset,   Size
+esp_secure_cert, 63,   6,       0xd000,   0x2000
+nvs_key,         1,    4,       0xf000,   0x1000
+nvs,             1,    2,       0x10000,  0x6000
+otadata,         1,    0,       0x16000,  0x2000
+phy_init,        1,    1,       0x18000,  0x1000
+ota_0,           0,    16,      0x20000,  0x1e0000
+ota_1,           0,    17,      0x200000, 0x1e0000
+reserved,        6,    6,       0x3e0000, 0x1a000
+fctry,           1,    2,       0x3fa000, 0x6000

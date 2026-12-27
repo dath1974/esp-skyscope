@@ -1050,6 +1050,9 @@ static void test_frame_key() {
 }
 
 static void test_overlay() {
+  // A glide draws a track's last line again and no more of it, however long the track.
+  CHECK(sky::plan::gliding_from(0) == 0 && sky::plan::gliding_from(2) == 0 && sky::plan::gliding_from(4) == 0);
+  CHECK(sky::plan::gliding_from(6) == 2 && sky::plan::gliding_from(320) == 316);
   JsonDocument doc;
   std::vector<feed::Flight> flights;
   std::string error;

@@ -93,13 +93,15 @@ void Networks::keep_() {
   hand_over_();
 }
 
+// ESPHome drops, without a word, a network its list has no room for (__init__.py asks for the room).
+static_assert(WIFI_NETWORK_COUNT >= wifi_list::MOST, "every network the Skyscope keeps needs its place in ESPHome");
+
 void Networks::hand_over_() {
   auto *wifi = wifi::global_wifi_component;
   if (!wifi) return;
   std::lock_guard<std::mutex> guard(lock_);
   if (list_.networks.empty()) return;
   wifi->clear_sta();
-  wifi->init_sta(list_.networks.size());
   for (size_t i = 0; i < list_.networks.size(); ++i) {
     wifi::WiFiAP ap;
     ap.set_ssid(list_.networks[i].name);

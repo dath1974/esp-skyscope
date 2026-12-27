@@ -46,10 +46,10 @@ esp32:
       compiler_optimization: PERF
       loop_task_stack_size: 16384
     # As on the 4C (boards/waveshare-p4-lcd-4c.yaml says why): the program runs from PSRAM so the glass does not flash
-    # while the flash is written, and the cache reads the PSRAM 128 bytes at a time.
+    # while the flash is written, and the cache reads the PSRAM 64 bytes at a time.
     sdkconfig_options:
       CONFIG_SPIRAM_XIP_FROM_PSRAM: y
-      CONFIG_CACHE_L2_CACHE_LINE_128B: y
+      CONFIG_CACHE_L2_CACHE_LINE_64B: y
 
 psram:
   mode: hex
@@ -78,8 +78,8 @@ update:
     id: coprocessor
     name: Wi-Fi chip firmware
     type: embedded
-    path: boards/esp-hosted/network_adapter_esp32c6-2.12.13.bin
-    sha256: 09e4ed4ff648444ad045c1d934825af407648f58898586ce9f4275e53fdb23f6
+    path: boards/esp-hosted/network_adapter_esp32c6-3.1.0.bin
+    sha256: 4ac31b47eb3bf7e239e657173dcb317433a2cc7799a4ec518aeda9856d06d614
 
 # The touch panel, the display's backlight and the speaker's codec share one bus.
 i2c:

@@ -446,6 +446,8 @@ void Skyscope::worker_() {
   (void) hexdb_down_until;  // a build without hexdb.io's routes has no use for it
   auto route_of = [&](const follow::RouteAsk &plane, follow::Route &route) {
     const std::string id = follow::route_callsign(plane.callsign);
+    // A callsign without a letter or a digit names no flight: no route is known, and nobody is asked for one.
+    if (id.empty()) return true;
     const uint32_t now = millis();
     for (auto it = known_routes.begin(); it != known_routes.end(); ++it) {
       if (now - it->at > ROUTE_KEPT_MS) continue;

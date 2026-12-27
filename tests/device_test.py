@@ -776,8 +776,9 @@ def test_tour(screen: Screen, run: Run, glass: Glass):
     """The tour: asked for, its card comes up over the map; its key goes on without a step's touch, a touch made is
     seen and the tour goes on by itself, and End tour ends it. It is off again after, pass or fail."""
     def card(step=None):
+        # Up, and laid out: asked at once, its keys have no place on the glass yet, and a tap on one would touch nothing.
         t = glass.ui().get("tour")
-        return t if t and (step is None or t["step"] == step) else None
+        return t if t and (step is None or t["step"] == step) and t["next"].get("reachable") else None
 
     screen.json("/api/settings", {"tour": True})
     try:
@@ -924,7 +925,7 @@ def test_asleep(screen: Screen, run: Run, original: dict, server):
         planes = [r for r in log if is_feed(r)]
         # (The update server may be asked at any time: it is no fetch of the map's.)
         others = sorted({r[1].split("?")[0][:40] for r in log if not is_feed(r) and ".github.io" not in r[1]})
-        run.check(len(planes) >= 4, f"the receiver still asked at its pace: {len(aircraft)} in 30 s")
+        run.check(len(planes) >= 4, f"the receiver still asked at its pace: {len(planes)} in 30 s")
         run.check(not others, "and nothing else asked for", ", ".join(others))
         run.check(ui().get("asleep"), "still off")
 
@@ -949,7 +950,7 @@ def test_asleep(screen: Screen, run: Run, original: dict, server):
         since = time.time() + 2
         time.sleep(20)
         planes = [r for r in server.feed.log(since) if is_feed(r)]
-        run.check(not planes, "with Aircraft while off unset, none asked", f"{len(aircraft)} asked")
+        run.check(not planes, "with Aircraft while off unset, none asked", f"{len(planes)} asked")
         screen.json("/api/settings", {"sleep_poll": True})
 
         # An alert with Wake for alerts unset: told (Home Assistant hears of it), the screen dark and quiet.
@@ -1164,11 +1165,13 @@ def test_mock(screen: Screen, run: Run, original: dict, server, install: str = N
         run.check(low is not None, "a floor hides those below it, and those without an altitude", f"{sorted(placed())}")
         screen.json("/api/settings", {"alt_min": 0})
 
-        # A shorter range: the far aircraft off the glass, the near ones further out, in proportion.
+        # A shorter range: the far aircraft off the glass, the near ones further out, in proportion. The range is to the
+        # nearer edge, so on a long glass 10 NM may still be on it the long way (11.2 NM at 7 on one of 800 x 1280).
+        shorter = min(ui["width"], ui["height"])
+        beyond = {h for h, side in (("a00002", ui["width"]), ("a00003", ui["height"])) if 7 * side / shorter < 9.5}
         far = wait_for(lambda: placed().get("a00004"), 20, 1)
         screen.json("/api/settings", {"range_nm": 7})
-        near = wait_for(lambda: (lambda q: q if "a00004" in q and not {"a00002", "a00003"} & q.keys() else None)(placed()),
-                        20, 1)
+        near = wait_for(lambda: (lambda q: q if "a00004" in q and not beyond & q.keys() else None)(placed()), 20, 1)
         if run.check(near is not None and far is not None, "at 7 NM those 10 NM away are off the glass",
                      f"{sorted(placed())}"):
             ratio = (cx - near["a00004"]["x"]) / max(1, cx - far["x"])

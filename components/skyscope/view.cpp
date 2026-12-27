@@ -54,7 +54,10 @@ struct View {
   std::vector<ap::Placed> placed;
   std::vector<int> kept;
   std::vector<ap::Point> laid_at;  // where each aircraft was when laid out, on the glass
-  std::vector<ap::Box> boxes;      // what each aircraft took then, marker, track and label: what a glide draws again
+  std::vector<ap::Box> boxes;      // what each aircraft took then, marker, track and label
+  // What of it a glide draws again: marker, label and the track's last line only. With the whole track in it, an
+  // aircraft followed for half an hour had two thirds of a big glass drawn again at every step.
+  std::vector<ap::Box> gliding;
   std::map<std::string, ap::Box> box_of;  // the same by an aircraft's id, so an aircraft come or gone moves no other's
   // Each label drawn once into an image (render_labels), by label_key: its text, its style and its aircraft.
   struct LabelImage {
@@ -203,7 +206,8 @@ static bool outlined(const ap::Overlay &o, const ap::Plane &p) {
   return o.marker == ap::PLANE && (p.heading != ap::NO_HEADING || !shapes::TURNS[p.kind]);
 }
 // The box an aircraft's marker, its glow and rings, its vector and its track take on the glass, at `c`; its label beside.
-static ap::Box plane_box(const View *view, const ap::Plane &p, ap::Point c) {
+// `gliding`: only the part of the track that moves as the aircraft glides.
+static ap::Box plane_box(const View *view, const ap::Plane &p, ap::Point c, bool gliding = false) {
   const ap::Overlay &o = view->overlay;
   const Sizes s = sizes(o);
   const int r = (int) std::lround((o.marker == ap::PLANE ? s.plane * shapes::SCALE[p.kind] : s.dot) * ap::WATCH_SCALE) +
@@ -215,7 +219,7 @@ static ap::Box plane_box(const View *view, const ap::Plane &p, ap::Point c) {
   if (p.vx || p.vy) take(c.x + p.vx * view->sx, c.y + p.vy * view->sy, s.line + 1);
   lv_area_t a;
   if (view->layer) lv_obj_get_coords(view->layer, &a); else a = {0, 0, 0, 0};
-  for (size_t n = 0; n + 1 < p.track.size(); n += 2)
+  for (size_t n = gliding ? ap::gliding_from(p.track.size()) : 0; n + 1 < p.track.size(); n += 2)
     take(a.x1 + p.track[n] * view->sx, a.y1 + p.track[n + 1] * view->sy, s.line + 2);
   return box;
 }
@@ -511,13 +515,18 @@ static void draw(lv_event_t *e) {
     view->spots.assign(view->placed.size(), ap::NO_SPOT);
     view->laid_at = places;
     view->boxes.assign(o.planes.size(), {0, 0, 0, 0});
+    view->gliding.assign(o.planes.size(), {0, 0, 0, 0});
     for (size_t i = 0; i < view->placed.size(); ++i) {
       const ap::Placed &pl = view->placed[i];
       view->spots[i] = pl.spot;
       if (!o.planes[i].id.empty()) view->spot_of[o.planes[i].id] = pl.spot;
-      ap::Box box = plane_box(view, o.planes[i], places[i]);
-      if (pl.shown) box = ap::join(box, {a.x1 + pl.box.x - 1, a.y1 + pl.box.y - 1, pl.box.w + 2, pl.box.h + 2});
-      view->boxes[i] = box;
+      // A sweeping scope moves an aircraft with its whole track, as the beam passes it.
+      auto with_label = [&](ap::Box b) {
+        return pl.shown ? ap::join(b, {a.x1 + pl.box.x - 1, a.y1 + pl.box.y - 1, pl.box.w + 2, pl.box.h + 2}) : b;
+      };
+      view->boxes[i] = with_label(plane_box(view, o.planes[i], places[i]));
+      const ap::Box box = with_label(plane_box(view, o.planes[i], places[i], !latches(view->overlay)));
+      view->gliding[i] = box;
       // A label that moved or took another size since the last frame is drawn again whole on the next one, where it
       // was and where it is: the part of the glass drawn now need not hold either. Found by the aircraft's id, as the
       // aircraft's order changes when one comes or goes.
@@ -811,7 +820,7 @@ void tick(View *view, uint32_t now) {
   // Gliding until GLIDE_MS after the report, then once more where it stopped.
   if (now - view->overlay.at > ap::GLIDE_MS + 1000) return;
   const ap::Overlay &o = view->overlay;
-  if (view->boxes.size() != o.planes.size() || view->laid_at.size() != o.planes.size()) {
+  if (view->gliding.size() != o.planes.size() || view->laid_at.size() != o.planes.size()) {
     lv_obj_invalidate(view->layer);
     return;
   }
@@ -827,7 +836,7 @@ void tick(View *view, uint32_t now) {
     const ap::Point at = ap::at(o, o.planes[i], now, view->sx, view->sy);
     const float dx = a.x1 + at.x - view->laid_at[i].x, dy = a.y1 + at.y - view->laid_at[i].y;
     if (std::fabs(dx) < 0.5f && std::fabs(dy) < 0.5f) continue;
-    invalidate(ap::join(view->boxes[i], ap::moved(view->boxes[i], dx, dy)));
+    invalidate(ap::join(view->gliding[i], ap::moved(view->gliding[i], dx, dy)));
   }
 }
 }  // namespace sky::view
