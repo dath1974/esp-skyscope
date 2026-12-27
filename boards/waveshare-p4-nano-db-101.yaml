@@ -1,0 +1,31 @@
+# Waveshare ESP32-P4-NANO-WIFI6-DB with the 10.1-DSI-TOUCH-A display: the NANO of waveshare-p4-nano-101.yaml with a
+# dual-band ESP32-C5 (2.4 and 5 GHz, an outside antenna) where that one has an ESP32-C6. The two chips are wired alike
+# but run firmware of their own, and the P4 stops at its start if the chip is not the one it was built for: hence a
+# board, and a build, of its own.
+
+packages:
+  nano: !include waveshare-p4-nano-101.yaml
+
+# Waveshare ships the C5 with a build that tests the link's speed, and floods it: the P4 may need a second try, some
+# 15 seconds in, to be heard over it. The usual watchdog (5 seconds) restarted the Skyscope before it could put the
+# right firmware on the C5, and so for ever.
+esp32:
+  watchdog_timeout: 60s
+
+esp32_hosted:
+  variant: ESP32C5
+
+# Its one USB port reaches the P4 by a serial chip on UART0: the log, and a network given over USB (Improv), go there.
+logger:
+  hardware_uart: UART0
+
+# On its side (landscape, 1280 across) until the Rotation setting says otherwise. LVGL turns nothing at all, whatever
+# the setting, on a board that names no rotation here.
+lvgl:
+  rotation: 90
+
+# The C5's own firmware travels in this one, as the C6's does (boards/esp-hosted/README.md).
+update:
+  - id: !extend coprocessor
+    path: boards/esp-hosted/network_adapter_esp32c5-2.12.13.bin
+    sha256: 7bf633444268ce51c6c1a6859c6276fbb857634c735012a75572c40ab201c94d

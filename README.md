@@ -56,6 +56,7 @@ How each of these works on the glass: [docs/using.md](docs/using.md).
 | Waveshare ESP32-S3-Touch-LCD-2.8B (Rev 1.1, 480 × 640) | `boards/waveshare-lcd-28b.yaml` |
 | Waveshare ESP32-P4-WIFI6-Touch-LCD-4C (round, 720 × 720) | `boards/waveshare-p4-lcd-4c.yaml` |
 | Waveshare ESP32-P4-NANO with the 10.1-DSI-TOUCH-A (800 × 1280) | `boards/waveshare-p4-nano-101.yaml` |
+| Waveshare ESP32-P4-NANO-WIFI6-DB (dual-band) with the 10.1-DSI-TOUCH-A | `boards/waveshare-p4-nano-db-101.yaml` |
 
 Notes on each board, the P4's radio, the map card's wiring, and adding a board: [docs/hardware.md](docs/hardware.md).
 

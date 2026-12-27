@@ -17,6 +17,19 @@ substitutions:
   FONT_TITLE_PX: "30"
   FONT_SPLASH_PX: "48"
 
+# The panel is off until the small chip on the display (backlight_chip, below) is told to power it, and is deaf to its
+# setup until then: after the I2C bus is up (priority 1000) and before the display is set up (800), the writes and the
+# second's wait of Waveshare's own driver. The backlight stays dark until the Skyscope sets its brightness.
+esphome:
+  on_boot:
+    - priority: 900
+      then:
+        - lambda: |-
+            id(backlight_chip).write_byte(0x95, 0x11);
+            id(backlight_chip).write_byte(0x95, 0x17);
+            id(backlight_chip).write_byte(0x96, 0x00);
+            delay(1100);
+
 esp32:
   variant: esp32p4
   flash_size: 16MB

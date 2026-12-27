@@ -108,7 +108,8 @@ on your network at their usual pace.
 
 **Rotation** is in the settings (the Skyscope restarts to turn). 0° is the panel's own way up and the cheapest to draw,
 since every other angle turns each frame in software. On the AMOLED 2.41 and the LCD 2.8B, 0° is portrait and 90°
-landscape; on the round 4C, 0° keeps the USB ports at the bottom; on the 10.1-inch NANO, 0° is portrait.
+landscape; on the round 4C, 0° keeps the USB ports at the bottom; on the 10.1-inch NANO, 0° is portrait
+(the dual-band NANO starts at 90°, landscape).
 
 ## The tour
 

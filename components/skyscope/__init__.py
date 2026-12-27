@@ -258,6 +258,9 @@ async def to_code(config):
         cg.add(var.set_firmware(await cg.get_variable(config[CONF_UPDATE_ID])))
     # Told when firmware comes in by ESPHome's own ways too (sent from a computer), to say it is updating.
     ota.request_ota_state_listeners()
+    if esp32.get_esp32_variant() == esp32.VARIANT_ESP32P4:
+        # The picture is turned by the program, not the P4's graphics hardware, which can freeze (ppa.cpp).
+        cg.add_build_flag("-Wl,--wrap=ppa_register_client")
     if CONF_COPROCESSOR_UPDATE_ID in config:
         cg.add(var.set_coprocessor(await cg.get_variable(config[CONF_COPROCESSOR_UPDATE_ID])))
     if radio := config.get(CONF_RADIO):

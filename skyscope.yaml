@@ -16,8 +16,9 @@ substitutions:
   # offered them: remove the update: block and the skyscope: block's update_id.
   releases: https://dath1974.github.io/esp-skyscope
   # The board, one of boards/*.yaml: waveshare-amoled-241 (ESP32-S3, 2.41-inch AMOLED), waveshare-lcd-28b
-  # (ESP32-S3, 2.8-inch LCD), waveshare-p4-lcd-4c (ESP32-P4, round 4-inch LCD) or waveshare-p4-nano-101 (ESP32-P4,
-  # 10.1-inch LCD). Build another with `esphome -s board <name> ...` or `make firmware BOARD=<name>`.
+  # (ESP32-S3, 2.8-inch LCD), waveshare-p4-lcd-4c (ESP32-P4, round 4-inch LCD), waveshare-p4-nano-101 (ESP32-P4,
+  # 10.1-inch LCD) or waveshare-p4-nano-db-101 (the same with the NANO's dual-band Wi-Fi chip). Build another with
+  # `esphome -s board <name> ...` or `make firmware BOARD=<name>`.
   board: waveshare-amoled-241
 
 esphome:

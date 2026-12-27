@@ -1,9 +1,10 @@
 # The Wi-Fi chip's firmware
 
-`network_adapter_esp32c6-<version>.bin` is Espressif's [ESP-Hosted](https://github.com/espressif/esp-hosted-mcu)
-firmware for the ESP32-C6 that gives the P4 board its Wi-Fi, exactly as ESPHome builds and publishes it
-([esphome/esp-hosted-firmware](https://github.com/esphome/esp-hosted-firmware), Apache-2.0). It is copied here so a
-build needs no download, and checked by its SHA-256 at every build.
+`network_adapter_esp32c6-<version>.bin` (and `..._esp32c5-...`, for the dual-band NANO's ESP32-C5)
+is Espressif's [ESP-Hosted](https://github.com/espressif/esp-hosted-mcu) firmware for the chip that
+gives a P4 board its Wi-Fi, exactly as ESPHome builds and publishes it
+([esphome/esp-hosted-firmware](https://github.com/esphome/esp-hosted-firmware), Apache-2.0). It is
+copied here so a build needs no download, and checked by its SHA-256 at every build.
 
 The P4 board's firmware carries it (`boards/waveshare-p4-lcd-4c.yaml`, `update: platform: esp32_hosted`). At every
 start the Skyscope asks the C6 which version it runs, and if that is not this one it installs this one over the SDIO
@@ -15,8 +16,8 @@ firmware was built for, whatever the board came with.
 It must be the version ESPHome builds the P4's side of the link with (ESPHome pins `espressif/esp_hosted`; `make
 firmware` refuses a board whose file names another). When `ESPHOME_VERSION` moves and that version with it:
 
-1. Find the new version in ESPHome's manifest, https://esphome.github.io/esp-hosted-firmware/manifest/esp32c6.json,
-   with its URL and SHA-256.
+1. Find the new version in ESPHome's manifest, https://esphome.github.io/esp-hosted-firmware/manifest/esp32c6.json
+   (and `esp32c5.json`), with its URL and SHA-256.
 2. Download it here as `network_adapter_esp32c6-<version>.bin`, check its SHA-256 against the manifest's, and remove
    the old one.
 3. Put the new name and SHA-256 in the board's `update:` block.

@@ -199,6 +199,8 @@ std::string own_address() {
 // ---------------------------------------------------------------- settings
 
 void Skyscope::load_settings_() {
+  // The way up the board's file gives the glass (lvgl: rotation:), until a stored setting says another.
+  if (lvgl_) settings_.rotation = (int) lvgl_->get_rotation();
   pref_ = global_preferences->make_preference<Stored>(PREF_HASH);
   auto stored = std::make_unique<Stored>();
   if (!pref_.load(stored.get())) {

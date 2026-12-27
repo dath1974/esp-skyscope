@@ -37,7 +37,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [waveshare-amoled-241, waveshare-lcd-28b, waveshare-p4-lcd-4c, waveshare-p4-nano-101]
+        board: [waveshare-amoled-241, waveshare-lcd-28b, waveshare-p4-lcd-4c, waveshare-p4-nano-101,
+                waveshare-p4-nano-db-101]
     steps:
       - uses: actions/checkout@v7
 

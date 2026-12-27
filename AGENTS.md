@@ -20,7 +20,7 @@ are the user guide; read them for what the Skyscope does and how it is set up.
     Keep them that way; logic that can be tested on a PC belongs here.
   - On the device only: `skyscope.cpp`, `worker.cpp`, `view.cpp`, `menu.cpp`, `editor.cpp`, `preview.cpp`, `swipe.cpp`,
     `networks.cpp`, `wxpage.cpp`, `todaypage.cpp`, `tripbox.cpp` (the flight's times), `calpage.cpp` (the calendar), `splash.cpp`, `tour.cpp`, `web.cpp`, `http.cpp`, `probe.cpp`,
-    `card.cpp` (the map card), `colorpick.cpp` (the phosphor's color picker), `radiopage.cpp` (the radio's page), `sound.cpp` (the P4's speaker), and the P4's radio, `rtlsdr.cpp` and `radio.cpp` (namespace `esphome::skyscope`).
+    `card.cpp` (the map card), `colorpick.cpp` (the phosphor's color picker), `radiopage.cpp` (the radio's page), `sound.cpp` (the P4's speaker), `ppa.cpp` (keeps LVGL off the P4's graphics hardware), and the P4's radio, `rtlsdr.cpp` and `radio.cpp` (namespace `esphome::skyscope`).
   - `page.h`: the whole settings page (HTML and script) as one raw string. No external resources.
   - `__init__.py`: the component's YAML schema and codegen.
 - `tests/`: `test_host.cpp` (C++ on a PC), `test_page.mjs` (the page's script), `test_release_site.py`,

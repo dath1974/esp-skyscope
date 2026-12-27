@@ -8,6 +8,7 @@ The boards the Skyscope runs on, and what is particular to each. Back to the [RE
 | Waveshare ESP32-S3-Touch-LCD-2.8B (Rev 1.1, 480 × 640) | `boards/waveshare-lcd-28b.yaml` |
 | Waveshare ESP32-P4-WIFI6-Touch-LCD-4C (round, 720 × 720) | `boards/waveshare-p4-lcd-4c.yaml` |
 | Waveshare ESP32-P4-NANO with the 10.1-DSI-TOUCH-A (800 × 1280) | `boards/waveshare-p4-nano-101.yaml` |
+| Waveshare ESP32-P4-NANO-WIFI6-DB (dual-band) with the 10.1-DSI-TOUCH-A | `boards/waveshare-p4-nano-db-101.yaml` |
 
 `skyscope.yaml` builds the board its `board` substitution names: `esphome -s board waveshare-p4-lcd-4c run
 skyscope.yaml`, or `make firmware BOARD=waveshare-p4-lcd-4c`. A release publishes each board's firmware separately,
@@ -88,10 +89,18 @@ engineering samples (`chip revision: v1.x` in the boot log), which need `enginee
 and a build of their own.
 
 The panel's backlight is not a pin's but a small chip's on the display, on the touch bus at 0x45,
-which takes the brightness in its register 0x96, as Waveshare's board support does it. The panel
-stands up (800 across); Waveshare's own demos turn it upside down, which the Rotation setting does
-at little cost, while 90° or 270° (landscape) turn every frame in software, twice the pixels of the
-4C's.
+which takes the brightness in its register 0x96, as Waveshare's board support does it. The same chip
+powers the panel, by its register 0x95, before anything is drawn. The display takes its 5 V and
+ground from the NANO's header by a lead of its own: with the ribbon alone, or not quite home, it
+stays black and touch does not answer.
+
+The **ESP32-P4-NANO-WIFI6-DB** is the same board with a dual-band ESP32-C5 for its Wi-Fi in place of
+the C6, and an outside antenna, which must be plugged in. It has a firmware of its own
+(`waveshare-p4-nano-db-101`): with the other's, the Skyscope never gets past its start and restarts
+every few seconds.
+
+The panel stands up (800 across); Waveshare's own demos turn it upside down. The WIFI6-DB's firmware
+starts in landscape (90°), turned in software, and its Rotation setting takes any of the four.
 
 ## The map card's slot
 
