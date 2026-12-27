@@ -30,8 +30,11 @@
 # against a mock here (tests/mock_feed.py, port PORT, 8095 unless given),
 # asking nothing of a public service, so each run goes the same way on every
 # board. Skyscopes tested at once each need their own PORT.
+# WAY=portrait, landscape or both turns the glass for them, on a board that
+# can (own: the panel's own way up).
 #   make test-esp32       the tests
-#   make test-esp32-full  also each map drawn whole, a restart and sleep
+#   make test-esp32-full  also each map drawn whole, a restart and sleep,
+#                         both ways up unless WAY says one
 #   make test-esp32-mock  the mock's receiver and update server, and every
 #                         failure of each; INSTALL=<firmware.ota.bin> to
 #                         install that firmware
@@ -63,6 +66,9 @@
 DEVICE ?=
 # The mock's port for the tests on a Skyscope: another for each Skyscope tested at once.
 PORT ?= 8095
+# Which way up the glass is in a test: own (the panel's), portrait, landscape or
+# both. Unset, test-esp32-full goes both ways and the others the panel's own.
+WAY ?=
 # The board a firmware is built for (boards/<BOARD>.yaml), and every board.
 BOARD ?= waveshare-amoled-241
 BOARDS := $(basename $(notdir $(wildcard boards/*.yaml)))
@@ -172,7 +178,7 @@ emblem:
 test-esp32:
 	@test -n "$(DEVICE)" || \
 	  { echo "make test-esp32 DEVICE=<the Skyscope's address>"; exit 2; }
-	tests/device_test.py $(DEVICE) --port $(PORT)
+	tests/device_test.py $(DEVICE) --port $(PORT) --way $(or $(WAY),own)
 
 # The public services the mock stands in for, each asked by the Skyscope at a
 # test place: that they still answer as the Skyscope expects.
@@ -186,7 +192,7 @@ test-esp32-public:
 test-esp32-full:
 	@test -n "$(DEVICE)" || \
 	  { echo "make test-esp32-full DEVICE=<the Skyscope's address>"; exit 2; }
-	tests/device_test.py $(DEVICE) --port $(PORT) --maps --reboot --sleep
+	tests/device_test.py $(DEVICE) --port $(PORT) --way $(or $(WAY),both) --maps --reboot --sleep
 
 # The mock's receiver and update server: known aircraft, a busy sky, every
 # failure a feed or an update server can have, and installs that must fail;
@@ -194,7 +200,7 @@ test-esp32-full:
 test-esp32-mock:
 	@test -n "$(DEVICE)" || \
 	  { echo "make test-esp32-mock DEVICE=<the Skyscope's address>"; exit 2; }
-	tests/device_test.py $(DEVICE) --port $(PORT) --no-touch --mock \
+	tests/device_test.py $(DEVICE) --port $(PORT) --way $(or $(WAY),own) --no-touch --mock \
 	  $(if $(INSTALL),--install $(INSTALL))
 
 # Memory over SOAK minutes (and with CHURN, the view changed every CHURN
@@ -203,7 +209,7 @@ test-esp32-soak:
 	@test -n "$(DEVICE)" || \
 	  { echo "make test-esp32-soak DEVICE=<the Skyscope's address>" \
 	    "[SOAK=minutes] [CHURN=minutes] [ASLEEP=minutes]"; exit 2; }
-	tests/device_test.py $(DEVICE) --port $(PORT) --soak $(SOAK) --churn $(CHURN) --asleep $(ASLEEP)
+	tests/device_test.py $(DEVICE) --port $(PORT) --way $(or $(WAY),own) --soak $(SOAK) --churn $(CHURN) --asleep $(ASLEEP)
 
 # The pictures in docs/screens.md (tools/screenshots.py): the Skyscope's own
 # glass at public airports, over the real maps, airspace and weather, with

@@ -52,6 +52,12 @@ asks nothing of the public services. `tests/mock_services.py` says what the mock
 fails on any request the mock did not know. The Skyscope must be able to reach this machine
 ([under WSL, see below](#a-skyscope-reaching-a-test-server-under-wsl)).
 
+`WAY=portrait`, `landscape` or `both` says which way up the glass is meanwhile; `own` is the panel's own way, nothing
+turned. `test-esp32-full` goes through everything both ways unless told one, which takes twice as long; the others keep
+to the panel's own. Only a board whose file names an `lvgl: rotation:` turns its picture (now the dual-band NANO): on
+another, `both` says so and goes on with the one way it has, and asking for the other alone fails. A failure names the
+way it came in.
+
 - `make test-esp32 DEVICE=<address>`: the page, settings, status and memory, aircraft, the day's tally, its log (CSV
   and JSON) and `/metrics` (clean names, and no restart), airspace, and the glass through
   `/api/touch`: the menu and its keyboard, its switches and the question before a factory reset (never answered

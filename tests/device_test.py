@@ -7,6 +7,12 @@ Skyscope keeps them, its own HTTP client, its memory as it runs).
     tests/device_test.py <address> --public
     tests/device_test.py <address> --restore
 
+Each run but --public takes [--way own|portrait|landscape|both]: which way up the glass is while it runs. "own" (unless
+given) is the panel's own, nothing turned; "both" goes through every group chosen in portrait and again in landscape,
+the panel's own way first. A board whose firmware turns no picture (its file names no lvgl rotation) says so by staying
+as it is: the way it cannot take is left out of "both", and fails a run that asked for it alone. A square or round glass
+has one way.
+
 Every run but --public is against a mock this script serves (tests/mock_feed.py, port 8095 or --port: Skyscopes tested at
 once each need their own, and their own run of this script), and asks nothing of a
 public service, so it goes the same way every time and on every board: the Skyscope is sent to the mock (the test API's
@@ -136,9 +142,11 @@ class Screen:
 class Run:
     def __init__(self):
         self.failed = 0
+        self.way = ""  # the way up the glass is, where a run goes through more than one: said with each failure
 
     def check(self, ok: bool, what: str, detail: str = ""):
-        print(("  ok    " if ok else "  FAIL  ") + what + (f" ({detail})" if detail and not ok else ""))
+        where = f"{self.way}: " if self.way and not ok else ""
+        print(("  ok    " if ok else "  FAIL  ") + where + what + (f" ({detail})" if detail and not ok else ""))
         if not ok:
             self.failed += 1
         return ok
@@ -1763,6 +1771,51 @@ def soak(screen: Screen, run: Run, minutes: float, churn: float, asleep: float =
         print("  (too short for the views to come around twice: no comparison of rounds)")
 
 
+WAYS = ("own", "portrait", "landscape", "both")
+
+
+def turns_for(native: str, way: str) -> list:
+    """The ways up a run goes through, each (its name, its rotation), for `way` of WAYS on a panel whose own way up is
+    `native` ("800x1280", /api/status's glass_native). The panel's own comes first; a square glass has no other."""
+    w, h = (int(n) for n in native.split("x"))
+    if w == h:
+        return [("square", 0)]
+    own, other = ("portrait", "landscape") if h > w else ("landscape", "portrait")
+    return [(name, turn) for name, turn in ((own, 0), (other, 90)) if way in (name, "both") or (way == "own" and not turn)]
+
+
+def turn_glass(screen: Screen, run: Run, settings: dict, name: str, only: bool):
+    """The test's `settings` taken, with the glass at their rotation and drawn whole. The settings as the Skyscope keeps
+    them; {} where this board turns no picture (a failure if it is the `only` way asked for); None where it failed."""
+    turns = screen.json("/api/settings")[1].get("rotation") != settings["rotation"]
+    status, answer = screen.json("/api/settings", settings)
+    if not run.check(status == 200, "the test's settings taken", str(answer)):
+        return None
+    if turns:
+        # Another way up restarts the Skyscope (still sent to the mock).
+        wait_for(lambda: not screen.up(), 15, 1)
+        if not run.check(wait_for(screen.up, 90) is not None, f"the glass at {settings['rotation']}, after a restart"):
+            return None
+    # The setting is kept on every board; what the status says is how the picture is turned.
+    if screen.json("/api/status")[1].get("rotation") != settings["rotation"]:
+        if only:
+            run.check(False, f"the glass in {name}", "this board's firmware turns no picture")
+        else:
+            print(f"  (this board's firmware turns no picture: not tried in {name})")
+        return {}
+    ui = wait_for(lambda: (lambda u: u if u.get("screen_width") else None)(screen.json("/api/ui")[1]), 20, 1) or {}
+    w, h = ui.get("screen_width", 0), ui.get("screen_height", 0)
+    if not run.check(name == ("square" if w == h else "landscape" if w > h else "portrait"),
+                     f"the glass in {name} ({w} x {h})"):
+        return None
+    # The map drawn whole, and a window of the Skyscope's report after it (5 s): its first frames after the restart
+    # are not what the checks measure.
+    wait_for(lambda: (lambda s: s["tiles_total"] > 0 and s["tiles_done"] >= s["tiles_total"])(
+        screen.json("/api/status")[1]) or None, 60)
+    time.sleep(11)
+    return screen.json("/api/settings")[1]
+
+
 def test_settings(origin: str) -> dict:
     """Every setting, as a new Skyscope has them but for the test place, the mock's receiver and a darker map: what
     every group against the mock starts from, so no Skyscope's own choices (its beam off, its aircraft filtered, its way
@@ -1788,6 +1841,29 @@ def divert(screen: Screen, origin: str) -> bool:
     return screen.json("/api/status")[1].get("divert", "") == origin
 
 
+def run_groups(screen: Screen, run: Run, test: dict, server, origin: str, args, first: bool):
+    """The groups chosen, the glass one way up. An image to install (--install) goes on in the `first` way alone: it is
+    the same firmware whichever way up."""
+    if args.soak:
+        # The soak alone: memory over time.
+        test_soak(screen, run, args.soak, args.churn, server, args.asleep)
+        return
+    test_basics(screen, run, test)
+    test_calendar(screen, run, test)
+    test_airspace(screen, run, test, server)
+    if not args.no_touch:
+        test_touch(screen, run, test, server)
+    if args.maps:
+        test_maps(screen, run, test, server)
+    if args.reboot:
+        test_reboot(screen, run, test, origin)
+    if args.mock:
+        test_mock(screen, run, test, server, args.install if first else None)
+    if args.sleep:
+        test_sleep(screen, run, test)
+        test_asleep(screen, run, test, server)
+
+
 def against_mock(screen: Screen, run: Run, args):
     """Every group but the public one: the Skyscope sent to the mock, which stands in for every service it asks."""
     import mock_feed
@@ -1800,40 +1876,16 @@ def against_mock(screen: Screen, run: Run, args):
         if not run.check(divert(screen, origin), "every request goes to the mock",
                          f"can the Skyscope reach {origin}?"):
             return
-        test = test_settings(origin)
-        turns = screen.json("/api/settings")[1].get("rotation") != test["rotation"]
-        status, answer = screen.json("/api/settings", test)
-        if not run.check(status == 200, "the test's settings taken", str(answer)):
-            return
-        if turns:
-            # Another way up restarts the Skyscope (still sent to the mock).
-            wait_for(lambda: not screen.up(), 15, 1)
-            if not run.check(wait_for(screen.up, 90) is not None, "the board's own way up, after a restart"):
-                return
-        test = screen.json("/api/settings")[1]
-        # The map drawn whole, and a window of the Skyscope's report after it (5 s): its first frames after the restart
-        # are not what the checks below measure.
-        wait_for(lambda: (lambda s: s["tiles_total"] > 0 and s["tiles_done"] >= s["tiles_total"])(
-            screen.json("/api/status")[1]) or None, 60)
-        time.sleep(11)
-        if args.soak:
-            # The soak alone: memory over time.
-            test_soak(screen, run, args.soak, args.churn, server, args.asleep)
-        else:
-            test_basics(screen, run, test)
-            test_calendar(screen, run, test)
-            test_airspace(screen, run, test, server)
-            if not args.no_touch:
-                test_touch(screen, run, test, server)
-            if args.maps:
-                test_maps(screen, run, test, server)
-            if args.reboot:
-                test_reboot(screen, run, test, origin)
-            if args.mock:
-                test_mock(screen, run, test, server, args.install)
-            if args.sleep:
-                test_sleep(screen, run, test)
-                test_asleep(screen, run, test, server)
+        ways = turns_for(screen.json("/api/status")[1]["glass_native"], args.way)
+        for n, (name, rotation) in enumerate(ways):
+            if len(ways) > 1:
+                print(f"==== {name.capitalize()} ({n + 1} of {len(ways)})")
+                run.way = name
+            server.feed.set(scenario="fixed", fault="")  # as at the start, whatever the way before left
+            test = turn_glass(screen, run, {**test_settings(origin), "rotation": rotation}, name, len(ways) == 1)
+            if test:
+                run_groups(screen, run, test, server, origin, args, first=n == 0)
+        run.way = ""
         # Nothing the Skyscope asked was beyond the mock (named by its server alone: a path may hold a place).
         unknown = sorted({r[1].split("/")[1] for r in server.feed.log(started) if r[3] == "unknown"})
         run.check(not unknown, "every request answered by the mock", ", ".join(unknown))
@@ -1909,6 +1961,7 @@ def main():
     parser.add_argument("--churn", type=float, metavar="MINUTES", default=0)
     parser.add_argument("--asleep", type=float, metavar="MINUTES", default=0,
                         help="with --soak: the screen off for this long after each as long on")
+    parser.add_argument("--way", choices=WAYS, default="own", help="which way up the glass is: the panel's own unless given")
     parser.add_argument("--port", type=int, default=8095,
                         help="the mock's port: another for each Skyscope tested at once (each let through a firewall)")
     parser.add_argument("--public", action="store_true", help="the public services alone, at a test place")
