@@ -272,6 +272,37 @@ inline const Group *group_starting(const Row &row) {
   return nullptr;
 }
 
+// How many columns of groups the menu has on a page this many millimeters wide: one on a small glass, two on the
+// 10.1-inch one standing up (or beside its calendar), three with it lying down.
+constexpr float COLUMN_MM = 62;
+constexpr int MOST_COLUMNS = 3;
+inline int columns_for(float page_mm) { return std::max(1, std::min(MOST_COLUMNS, (int) (page_mm / COLUMN_MM))); }
+
+// Which of `columns` each group goes in, by the groups' heights: their order kept, down one column and on to the next,
+// with the tallest column as short as that allows.
+inline std::vector<int> shared_out(const std::vector<int> &heights, int columns) {
+  auto fill = [&](int most) {
+    std::vector<int> in;
+    int column = 0, used = 0;
+    for (int h : heights) {
+      if (used > 0 && used + h > most) {
+        ++column;
+        used = 0;
+      }
+      used += h;
+      in.push_back(column);
+    }
+    return in;
+  };
+  int most = 1, all = 0;
+  for (int h : heights) {
+    most = std::max(most, h);
+    all += h;
+  }
+  while (most < all && fill(most).back() >= columns) ++most;
+  return fill(most);
+}
+
 inline bool steps(const Row &row) { return row.kind == FLAG || !row.choices.empty(); }
 // A flag that is on or off is a switch on the glass; Units, the one flag that is neither, keeps its arrows.
 inline bool switched(const Row &row) { return row.kind == FLAG && std::string(row.key) != "metric"; }

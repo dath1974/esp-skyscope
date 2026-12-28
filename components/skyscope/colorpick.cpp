@@ -61,7 +61,7 @@ void Skyscope::open_color_(int index) {
   lv_obj_set_size(color_page_, width_, height_);
   lv_obj_set_style_bg_color(color_page_, lv_color_hex(c.card), 0);
   lv_obj_set_style_bg_opa(color_page_, LV_OPA_COVER, 0);
-  ui::pad_page(color_page_, ui::mm(1));
+  ui::pad_page(color_page_, ui::mm(1), ui::mm(ui::PAGE_WIDE_MM));
   lv_obj_set_flex_flow(color_page_, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(color_page_, ui::mm(0.8f), 0);
   lv_obj_add_flag(color_page_, LV_OBJ_FLAG_CLICKABLE);  // nothing under it is touched

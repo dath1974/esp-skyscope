@@ -52,7 +52,7 @@ lv_obj_t *panel(int width, int height, uint32_t ground) {
   lv_obj_set_size(p, width, height);
   lv_obj_set_style_bg_color(p, lv_color_hex(ground), 0);
   lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
-  ui::pad_page(p, ui::mm(1));
+  ui::pad_page(p, ui::mm(1), ui::mm(ui::PAGE_WIDE_MM));
   lv_obj_set_flex_flow(p, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(p, ui::mm(0.8f), 0);
   lv_obj_add_flag(p, LV_OBJ_FLAG_CLICKABLE);  // nothing under it is touched
@@ -166,10 +166,24 @@ void Skyscope::open_editor_(Typing what, const std::string &title, const std::st
     on_click(editor_locate_, this, [](lv_event_t *e) { self_of(e)->search_place_(""); });
   }
 
-  // The keys, in what room is left.
+  // The keys, in what room is left, up to the most they need (keyboard.h).
   editor_keys_ = plain(editor_);
-  lv_obj_set_width(editor_keys_, lv_pct(100));
-  lv_obj_set_flex_grow(editor_keys_, 1);
+  const keyboard::Room most_room = keyboard::most_room(pad);
+  const int gaps = 3 * lv_obj_get_style_pad_row(editor_, LV_PART_MAIN), keys_tall = ui::mm(most_room.tall);
+  const int hint_tall = 2 * lv_font_get_line_height(ui::fonts.small);
+  lv_obj_update_layout(editor_);
+  const int room = lv_obj_get_content_height(editor_) - lv_obj_get_height(head) - lv_obj_get_height(editor_field_) -
+                   std::max<int>(hint_tall, lv_obj_get_height(under)) - gaps;
+  lv_obj_set_width(editor_keys_, std::min<int>(lv_obj_get_content_width(editor_), ui::mm(most_room.wide)));
+  if (room > keys_tall) {
+    // A big glass: everything together in the middle of it. The hint keeps two lines, so that a value refused, which
+    // says more, does not move the keys under the finger.
+    lv_obj_set_height(editor_keys_, keys_tall);
+    lv_obj_set_style_min_height(under, hint_tall, 0);
+    lv_obj_set_flex_align(editor_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  } else {
+    lv_obj_set_flex_grow(editor_keys_, 1);
+  }
   lv_obj_set_flex_flow(editor_keys_, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(editor_keys_, ui::mm(0.6f), 0);
   build_keys_();

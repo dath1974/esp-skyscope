@@ -5,6 +5,8 @@
 // or both. The changes wait in a copy of the settings and are applied together by Save (Cancel drops them), so the map
 // is drawn again once, not at every step; rows that do not apply to the map chosen in the menu are hidden, as on the
 // web page. A changed value shows in the accent until Save, and the arrows at the foot turn the list a page at a time.
+// On a big glass the groups stand in two or three columns that scroll together (menu_rows.h columns_for), the pages'
+// keys in one row over them, and the arrows are at the top, beside Save.
 //
 // The Network group begins with the Wi-Fi network, whose field opens the networks in reach (editor.cpp). On a board
 // with a card slot the map card follows, as on the web page: what the card is, its space as a bar (the tiles, the log
@@ -80,7 +82,10 @@ void Skyscope::build_menu_() {
   // only with Save.
   const Chrome c = chrome_for_(menu_settings_);
   const uint32_t surface = colors::mix(c.ink, c.card, 20);  // the groups' cards, a shade off the ground
-  const int tall = ui::mm(8);
+  // As many columns as the glass has room for, and there the keys a little lower: more of the menu at once.
+  const int columns = menu::columns_for(glass::page_width(ui::shape, ui::mm(1)) / ui::px_per_mm);
+  const bool wide = columns > 1;
+  const int tall = ui::mm(wide ? 7 : 8);
   make_arrows(ui::mm(2.6f), std::max(2, ui::mm(0.55f)));
   menu_ = plain(lv_screen_active());
   lv_obj_set_size(menu_, width_, height_);
@@ -98,15 +103,23 @@ void Skyscope::build_menu_() {
   lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   menu_cancel_ = key_(head, "Cancel", MENU_CANCEL, 0, LV_SIZE_CONTENT, tall);
   text(head, ui::fonts.title, c.ink, "Settings");
-  menu_save_ = key_(head, "Save", MENU_SAVE, 0, LV_SIZE_CONTENT, tall, -1, true);
-  // Where the same settings are in a browser, at the top, for anyone who would rather type them there.
+  // Where the same settings are in a browser, at the top, for anyone who would rather type them there: under the title,
+  // or beside it on a big glass, with the arrows that turn a page after it.
   const std::string address = own_address();
   if (!address.empty()) {
-    lv_obj_t *web = text(menu_, ui::fonts.small, c.muted, ("Or in a browser: http://" + address + "/").c_str());
-    lv_obj_set_width(web, lv_pct(100));
+    const std::string words = "Or in a browser: http://" + address + "/";
+    lv_obj_t *web = text(wide ? head : menu_, ui::fonts.small, c.muted, words.c_str());
+    if (wide) lv_obj_set_flex_grow(web, 1);
+    else lv_obj_set_width(web, lv_pct(100));
     lv_obj_set_style_text_align(web, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(web, LV_LABEL_LONG_DOT);
   }
+  if (wide) {
+    lv_obj_set_style_pad_column(head, ui::mm(1), 0);
+    menu_up_ = key_(head, nullptr, MENU_UP, 0, ui::mm(11), tall, ARROW_UP);
+    menu_down_ = key_(head, nullptr, MENU_DOWN, 0, ui::mm(11), tall, ARROW_DOWN);
+  }
+  menu_save_ = key_(head, "Save", MENU_SAVE, 0, LV_SIZE_CONTENT, tall, -1, true);
 
   // The groups, in a list that scrolls.
   lv_obj_t *list = lv_obj_create(menu_);
@@ -119,9 +132,30 @@ void Skyscope::build_menu_() {
   lv_obj_set_scroll_dir(list, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_ACTIVE);
   menu_list_ = list;
-  // A group: its heading in the accent, over a card of its rows. Returns the card; `box` the two together.
-  auto group = [&](const char *name, lv_obj_t *&box) {
-    box = plain(list);
+  // The columns, and which of them each group goes in: by the rows it shows with the settings saved, not those chosen
+  // in the menu, so no group moves to another column while the menu is open.
+  std::vector<lv_obj_t *> column(columns, list);
+  std::vector<int> column_of;
+  size_t groups_made = 0;
+  if (wide) {
+    std::vector<int> heights;  // in rows, a heading taken for one
+    for (const auto &r : menu::rows()) {
+      if (menu::group_starting(r)) heights.push_back(1);
+      if (menu::applies(r, settings_)) ++heights.back();
+    }
+    ++heights.back();                          // the Wi-Fi network's row, in the last of them
+    if (card_fitted_) heights.push_back(9);    // the map card
+    heights.push_back(7);                      // About
+    column_of = menu::shared_out(heights, columns);
+  }
+  // A group: its heading in the accent, over a card of its rows. Returns the card; `box` the two together. It goes in
+  // the next group's column, or in `over`, across them all.
+  auto group = [&](const char *name, lv_obj_t *&box, lv_obj_t *over = nullptr) {
+    if (!over) {
+      over = column[groups_made < column_of.size() ? column_of[groups_made] : 0];
+      ++groups_made;
+    }
+    box = plain(over);
     lv_obj_set_size(box, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(box, ui::mm(0.4f), 0);
@@ -146,7 +180,7 @@ void Skyscope::build_menu_() {
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(row, ui::mm(0.6f), 0);
     lv_obj_t *label = text(row, ui::fonts.label, c.muted, name);
-    lv_obj_set_width(label, lv_pct(30));
+    lv_obj_set_width(label, lv_pct(wide ? 36 : 30));
     lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
     return row;
   };
@@ -166,7 +200,7 @@ void Skyscope::build_menu_() {
   // radio's page (radiopage.cpp) needs no place, only a radio.
   menu_weather_ = menu_today_ = menu_radio_ = nullptr;
   if (settings_.located || radio_fitted || trip_.any() || !settings_.calendar_url.empty()) {
-    card = group("Show", box);
+    card = group("Show", box, list);
     lv_obj_t *keys = keys_of(card);
     if (settings_.located) {
       menu_weather_ = key_(keys, "Weather", MENU_WEATHER, 0, 0, tall);
@@ -180,9 +214,24 @@ void Skyscope::build_menu_() {
     }
     // The calendar (calpage.cpp), and the last flight followed, its times on the map again (tripbox.cpp).
     if (trip_.any() || !settings_.calendar_url.empty()) {
-      lv_obj_t *more = keys_of(card);
+      lv_obj_t *more = wide ? keys : keys_of(card);
       if (!settings_.calendar_url.empty()) lv_obj_set_flex_grow(key_(more, "Calendar", MENU_CALENDAR, 0, 0, tall), 1);
       if (trip_.any()) lv_obj_set_flex_grow(key_(more, "Last flight", MENU_FLIGHT, 0, 0, tall), 1);
+    }
+  }
+
+  // The columns side by side under it, each as tall as its groups.
+  if (wide) {
+    lv_obj_t *side_by_side = plain(list);
+    lv_obj_set_size(side_by_side, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(side_by_side, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(side_by_side, ui::mm(1.2f), 0);
+    for (lv_obj_t *&one : column) {
+      one = plain(side_by_side);
+      lv_obj_set_height(one, LV_SIZE_CONTENT);
+      lv_obj_set_flex_grow(one, 1);
+      lv_obj_set_flex_flow(one, LV_FLEX_FLOW_COLUMN);
+      lv_obj_set_style_pad_row(one, ui::mm(0.8f), 0);
     }
   }
 
@@ -384,15 +433,17 @@ void Skyscope::build_menu_() {
   lv_obj_set_style_pad_all(foot, ui::mm(1), 0);
   lv_label_set_long_mode(foot, LV_LABEL_LONG_WRAP);
 
-  // A page up and a page down.
-  lv_obj_t *foot_keys = plain(menu_);
-  lv_obj_set_size(foot_keys, lv_pct(100), LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(foot_keys, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(foot_keys, ui::mm(1), 0);
-  menu_up_ = key_(foot_keys, nullptr, MENU_UP, 0, 0, tall, ARROW_UP);
-  menu_down_ = key_(foot_keys, nullptr, MENU_DOWN, 0, 0, tall, ARROW_DOWN);
-  lv_obj_set_flex_grow(menu_up_, 1);
-  lv_obj_set_flex_grow(menu_down_, 1);
+  // A page up and a page down, where they are not at the top.
+  if (!wide) {
+    lv_obj_t *foot_keys = plain(menu_);
+    lv_obj_set_size(foot_keys, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(foot_keys, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(foot_keys, ui::mm(1), 0);
+    menu_up_ = key_(foot_keys, nullptr, MENU_UP, 0, 0, tall, ARROW_UP);
+    menu_down_ = key_(foot_keys, nullptr, MENU_DOWN, 0, 0, tall, ARROW_DOWN);
+    lv_obj_set_flex_grow(menu_up_, 1);
+    lv_obj_set_flex_grow(menu_down_, 1);
+  }
 
   menu_install_armed_until_ = 0;
   refresh_menu_();
@@ -738,7 +789,7 @@ void Skyscope::ask_(const std::string &title, const std::string &body, const cha
   lv_obj_set_size(ask_page_, width_, height_);
   lv_obj_set_style_bg_color(ask_page_, lv_color_hex(c.card), 0);
   lv_obj_set_style_bg_opa(ask_page_, LV_OPA_COVER, 0);
-  ui::pad_page(ask_page_, ui::mm(2));
+  ui::pad_page(ask_page_, ui::mm(2), ui::mm(ui::PAGE_WIDE_MM));
   lv_obj_set_flex_flow(ask_page_, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(ask_page_, ui::mm(1.5f), 0);
   lv_obj_add_flag(ask_page_, LV_OBJ_FLAG_CLICKABLE);  // nothing under it is touched

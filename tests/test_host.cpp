@@ -2632,6 +2632,18 @@ static void test_menu() {
     for (const auto &r : menu::rows())
       for (const char *need : r.needs) CHECK(group_of(need) == group_of(r.key));
   }
+  // The menu's columns: one on a small glass, two or three on the 10.1-inch one, by the way it stands.
+  CHECK(menu::columns_for(47) == 1 && menu::columns_for(51) == 1);
+  CHECK(menu::columns_for(134) == 2 && menu::columns_for(215) == 3 && menu::columns_for(900) == 3);
+  {
+    using V = std::vector<int>;
+    CHECK(menu::shared_out({3, 3, 3}, 3) == (V{0, 1, 2}) && menu::shared_out({3, 3, 3}, 1) == (V{0, 0, 0}));
+    CHECK(menu::shared_out({6, 1, 1, 4, 5}, 3) == (V{0, 1, 1, 1, 2}));
+    CHECK(menu::shared_out({9}, 3) == (V{0}) && menu::shared_out({}, 3).empty());
+    // In order, and never past the last column.
+    const V in = menu::shared_out({6, 6, 4, 7, 6, 2, 4, 5, 11, 7, 3, 9, 7}, 3);
+    CHECK(std::is_sorted(in.begin(), in.end()) && in.front() == 0 && in.back() == 2);
+  }
   // A flag that is on or off is a switch; Units is neither, and keeps its arrows. A switch still steps.
   CHECK(menu::switched(row("rings")) && menu::switched(row("bedtime")) && !menu::switched(row("metric")));
   CHECK(!menu::switched(row("map")) && !menu::switched(row("range_nm")));
@@ -3484,6 +3496,9 @@ static void test_glass() {
   CHECK(near(side, 720 / std::sqrt(2.0), 2) && c.left == c.top && c.right == c.bottom);
   CHECK(glass::holds_box(circle, c.left, c.top, side, 720 - c.top - c.bottom));
   CHECK(glass::page_width(circle, 10) == side - 20);
+  // No wider than asked, in the middle, where the glass has more room; as ever where it has less.
+  const glass::Insets m = glass::page({1280, 800, false}, 6, 900);
+  CHECK(m.left == 190 && m.right == 190 && m.top == 6 && m.bottom == 6 && glass::page(rect, 6, 900).left == 6);
 }
 
 static void test_pixels() {

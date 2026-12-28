@@ -25,6 +25,13 @@ struct Key {
 using Row = std::vector<Key>;
 constexpr int ROW_WIDTH = 20;
 
+// The most room a pad's keys take, in millimeters: about those of a tablet's keyboard. A small glass gives them less,
+// and they fill what it gives; on a big one they grow no larger than this.
+struct Room {
+  float wide, tall;
+};
+inline Room most_room(Pad pad) { return pad == WORDS ? Room{155, 54} : Room{100, 42}; }
+
 inline bool is_letter(const char *s) { return s && s[0] >= 'a' && s[0] <= 'z' && !s[1]; }
 
 // Every printable ASCII character as a string of its own, for a key's text.

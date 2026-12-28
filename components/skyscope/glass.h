@@ -35,12 +35,16 @@ inline int edge_inset(const Shape &g, int w) {
 }
 
 // A page over the whole glass (the menu, the keyboard, the weather): its padding on each side, `pad` on a rectangle; on
-// a circle `pad` inside the largest square the circle holds, so its rows and keys are never cut off by the edge.
+// a circle `pad` inside the largest square the circle holds, so its rows and keys are never cut off by the edge. With
+// `most`, its content is no wider than that, in the middle of a glass that has more room.
 struct Insets {
   int left = 0, top = 0, right = 0, bottom = 0;
 };
-inline Insets page(const Shape &g, int pad) {
-  if (!g.round) return {pad, pad, pad, pad};
+inline Insets page(const Shape &g, int pad, int most = 0) {
+  if (!g.round) {
+    const int x = most > 0 ? std::max(pad, (g.width - most) / 2) : pad;
+    return {x, pad, x, pad};
+  }
   const int side = (int) std::floor(g.radius() * std::sqrt(2.0));
   const int x = (g.width - side + 1) / 2 + pad, y = (g.height - side + 1) / 2 + pad;
   return {x, y, x, y};

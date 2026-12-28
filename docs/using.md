@@ -149,8 +149,14 @@ A value between two arrows steps through common choices; a setting that is on or
 in a field opens the keyboard. Changes show in the accent color and wait for **Save**; **Cancel** drops them. A value
 the Skyscope cannot take is refused, with what it accepts shown under it.
 
+On the 10.1-inch screen the groups stand in columns, three with the screen lying down and two with
+it standing up (or with the calendar beside the map). They read down one column and on to the next,
+and scroll together. The arrows that turn a page are at the top there, beside **Save**; on the
+smaller screens they are at the foot.
+
 - **The keyboard** is laid out as on a phone: the up arrow for capitals, **?123** for numbers and punctuation, arrows
-  to move the cursor. Numbers and times get a pad of digits.
+  to move the cursor. Numbers and times get a pad of digits. It fills a small screen; on the
+  10.1-inch one it is about the size of a tablet's, in the middle.
 - **Phosphor color**, on the radar, shows the scope's color; a tap opens a picker with a swatch for each named
   phosphor and a slider for each of red, green and blue, beside a small scope lit in the color. A tap on a slider's
   number, or on the color written out, types it on the keyboard instead. **Done** takes it back to the menu (a color

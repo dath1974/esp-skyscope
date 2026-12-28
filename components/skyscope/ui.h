@@ -24,9 +24,14 @@ inline void set_dpi(float dpi) {
 // The glass's size and shape (glass.h), once LVGL's display is known.
 inline glass::Shape shape;
 
-// A page over the whole glass, padded `pad` all round, and on round glass kept inside the circle.
-inline void pad_page(lv_obj_t *page, int pad) {
-  const glass::Insets in = glass::page(shape, pad);
+// The widest a page of the menu's grows (the keyboard, the lists, the color picker, a question), in millimeters: on a
+// big glass it stays in the middle, no wider than a hand and an eye take in.
+constexpr float PAGE_WIDE_MM = 155;
+
+// A page over the whole glass, padded `pad` all around, and on round glass kept inside the circle; its content no wider
+// than `most`, where that is given.
+inline void pad_page(lv_obj_t *page, int pad, int most = 0) {
+  const glass::Insets in = glass::page(shape, pad, most);
   lv_obj_set_style_pad_left(page, in.left, 0);
   lv_obj_set_style_pad_top(page, in.top, 0);
   lv_obj_set_style_pad_right(page, in.right, 0);
