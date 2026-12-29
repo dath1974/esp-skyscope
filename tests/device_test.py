@@ -261,6 +261,17 @@ def test_calendar(screen: Screen, run: Run, original: dict):
         print("  (this Skyscope has a calendar of its own, which a test could not put back: left out)")
         return
     try:
+        if screen.json("/api/status")[1].get("big_glass"):
+            # With none yet: each view drawn all the same, under where to give the Skyscope one.
+            for view, rows in (("day", 1), ("week", 14), ("month", 35)):
+                screen.json("/api/settings", {"calendar_panel": view})
+                page = wait_for(lambda: (lambda c: c if c and c["view"] == view else None)(
+                    screen.json("/api/ui")[1].get("calendar_panel")), 15, 0.5) or {}
+                run.check(page.get("rows", 0) >= rows and "No calendar" in page.get("notice", "") and
+                          "http://" in page["notice"], f"no calendar: its {view} drawn, and where to add one",
+                          str(page))
+            screen.json("/api/settings", {"calendar_panel": "off"})
+            wait_for(lambda: not screen.json("/api/ui")[1].get("calendar_panel") or None, 20, 0.5)
         status, answer = screen.json("/api/settings", {"calendar_url": mock_services.CALENDAR_URL,
                                                        "calendar_lead_min": 30})
         run.check(status == 200 and answer.get("calendar_set") is True and "calendar_url" not in answer,
@@ -345,6 +356,7 @@ def test_calendar(screen: Screen, run: Run, original: dict):
         screen.json("/api/settings", {"calendar_url": "", "follow": original.get("follow", ""),
                                       "calendar_follow": original.get("calendar_follow", ""),
                                       "calendar_last": original.get("calendar_last", 0),
+                                      "calendar_panel": original.get("calendar_panel", "off"),
                                       "calendar_lead_min": original.get("calendar_lead_min", 30)})
         left = wait_for(lambda: not differing(screen, original) or None, 20, 1)
         run.check(left is not None, "every setting put back", differing(screen, original))

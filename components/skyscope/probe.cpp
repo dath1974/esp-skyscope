@@ -142,6 +142,7 @@ void Skyscope::describe_ui_(JsonObject out) {
     place(c["today"].to<JsonObject>(), v->title);
     if (v->close) place(c["close"].to<JsonObject>(), v->close);
     c["rows"] = lv_obj_get_child_count(v->body);
+    if (shown(v->notice)) c["notice"] = text_of(v->notice);
   }
   if (shown(setup_)) out["setup"] = text_of(setup_title_);
   out["brightness"] = drag_level_ >= 0 ? drag_level_ : settings_.brightness;

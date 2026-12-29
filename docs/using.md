@@ -322,6 +322,8 @@ the next flight shows (but not while the calendar is beside the map already).
   on, and a tap on the title goes back to today. A tap on a day of the month opens that day.
 - **Flights** are in the accent color, and the one followed is highlighted and says `(following)`. Events that are
   over are dimmed. A line parts one day from the next, and a fainter one the events of a day.
+- **With no calendar yet** the days are drawn all the same, under a notice with the Skyscope's own web address, where a
+  calendar's is given. One that could not be read says so there too.
 - **What it holds**: the events from five weeks back to nine weeks ahead, read with the flights every half hour.
   A repeating event (a weekly meeting) shows each time it falls, with the weeks left out or moved as the calendar
   has them. Weeks begin on Sunday, and times are on the Skyscope's own **Time zone**.

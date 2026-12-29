@@ -83,6 +83,16 @@ void Skyscope::build_calendar_(CalendarView &v, lv_obj_t *box) {
     calendar_key_(v.tabs[i], v, TAB_DAY + i);
   }
 
+  // What is amiss, over the view, which is drawn all the same (draw_calendar_): on a ground of the warning's color.
+  v.notice = text(box, ui::fonts.small, c.ink, "");
+  lv_obj_set_width(v.notice, lv_pct(100));
+  lv_label_set_long_mode(v.notice, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_bg_color(v.notice, lv_color_hex(colors::WARNING), 0);
+  lv_obj_set_style_bg_opa(v.notice, LV_OPA_20, 0);
+  lv_obj_set_style_radius(v.notice, ui::px(4), 0);
+  lv_obj_set_style_pad_all(v.notice, ui::mm(0.8f), 0);
+  lv_obj_add_flag(v.notice, LV_OBJ_FLAG_HIDDEN);
+
   v.body = lv_obj_create(box);
   lv_obj_remove_style_all(v.body);
   lv_obj_set_width(v.body, lv_pct(100));
@@ -208,16 +218,30 @@ void Skyscope::draw_calendar_(CalendarView &v) {
   const Chrome c = chrome_();
   // When the flight the calendar began was to leave: of one that repeats, only that day's is followed.
   const int64_t begun = settings_.calendar_follow == settings_.follow ? (int64_t) settings_.calendar_last : 0;
+  // Without a calendar the days are drawn all the same, under where to give the Skyscope one: its own web page.
+  std::string notice;
+  if (now >= CLOCK_SET && settings_.calendar_url.empty()) {
+    const std::string address = own_address();
+    // The address on a line of its own, never broken in two.
+    notice = "No calendar configured. Add one under Follow an aircraft " +
+             (address.empty() ? std::string("on the Skyscope's web page.") : "at\nhttp://" + address + "/");
+  } else if (now >= CLOCK_SET && !calendar_read_at_) {
+    notice = calendar_error_.empty() ? "The calendar hasn't been read yet."
+                                     : "The calendar could not be read: " + calendar_error_ + ".";
+  }
   const std::string key = std::to_string(entries_rev_) + "/" + std::to_string(v.view) + "/" + std::to_string(shown) +
                           "/" + std::to_string(today) + "/" + std::to_string(now / 300) + "/" + settings_.follow +
                           "/" + std::to_string(begun) + "/" + (settings_.calendar_url.empty() ? "-" : "+") + "/" +
                           settings_.timezone + "/" +
-                          std::to_string(c.card) + "/" + std::to_string(c.accent);
+                          std::to_string(c.card) + "/" + std::to_string(c.accent) + "/" + notice;
   if (key == v.drawn) return;
   v.drawn = key;
   // In the colors of now (another theme since it was made).
   lv_obj_set_style_bg_color(v.box, lv_color_hex(c.card), 0);
   set_color(v.title, c.ink);
+  set_color(v.notice, c.ink);
+  set_label(v.notice, notice);
+  set_hidden(v.notice, notice.empty());
   for (int i = 0; i < 3; ++i) {
     lv_obj_t *label = lv_obj_get_child(v.tabs[i], 0);
     if (label) set_color(label, i == v.view ? c.accent : c.ink);
@@ -229,7 +253,7 @@ void Skyscope::draw_calendar_(CalendarView &v) {
   lv_obj_clean(v.body);
   lv_obj_scroll_to_y(v.body, 0, LV_ANIM_OFF);
 
-  // A line of words across the body: why there is nothing, or a day with nothing in it.
+  // A line of words across the body: a day with nothing in it, or no clock to tell the day by.
   auto note = [&](lv_obj_t *parent, const std::string &words) {
     lv_obj_t *l = text(parent, ui::fonts.small, c.muted, words.c_str());
     lv_obj_set_width(l, lv_pct(100));
@@ -243,16 +267,6 @@ void Skyscope::draw_calendar_(CalendarView &v) {
   if (now < CLOCK_SET) {
     set_label(v.title, "Calendar");
     note(v.body, "The clock is not set yet.");
-    return;
-  }
-  if (settings_.calendar_url.empty()) {
-    note(v.body, "No calendar configured: add a calendar's iCal address on the web page, under Follow an "
-                 "aircraft.");
-    return;
-  }
-  if (!calendar_read_at_) {
-    note(v.body, calendar_error_.empty() ? "The calendar hasn't been read yet."
-                                         : "The calendar could not be read: " + calendar_error_ + ".");
     return;
   }
 

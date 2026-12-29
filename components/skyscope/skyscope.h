@@ -527,6 +527,7 @@ class Skyscope : public Component,
   // day's, a week's or a month's view of the events the worker read (calendar.h entries).
   struct CalendarView {
     lv_obj_t *box = nullptr, *title = nullptr, *body = nullptr, *tabs[3] = {}, *close = nullptr;
+    lv_obj_t *notice = nullptr;  // over the view: why there are no events (no calendar yet, or one not read)
     bool panel = false;  // the one beside the map, else the page
     int view = 0;        // 0 a day, 1 a week, 2 a month
     int64_t day = 0;     // the day shown, or one of the week or month shown (days from 1970); 0 for today
