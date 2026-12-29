@@ -71,9 +71,9 @@ inline std::vector<Choice> gain_choices() {
 inline const std::vector<Row> &rows() {
   using namespace keyboard;
   static const std::vector<Row> table = {
-      // Place: where the Skyscope is and how far it looks.
-      {.key = "place", .name = "Place", .kind = PLACE, .pad = WORDS,
-       .hint = "An airport code (KJFK), an airport's name, a town or an address; or Locate, for where the Skyscope is",
+      // Place: where to center the map
+      {.key = "place", .name = "Name", .kind = PLACE, .pad = WORDS,
+       .hint = "Airport code (KJFK), airport name, town, or an address; press Locate for approximate current location",
        .most = 60},
       {.key = "lat", .name = "Latitude", .kind = NUMBER, .pad = DECIMAL,
        .hint = "Degrees, -85 to 85: north positive, south negative"},
@@ -86,7 +86,7 @@ inline const std::vector<Row> &rows() {
         {"1000", "1000 NM"}, {"2000", "2000 NM"}, {"3000", "3000 NM"}, {"5000", "5000 NM"}},
        ALL, WHOLE, " NM", "Nautical miles to the nearer edge, 1 to 5000; aircraft come from 250 NM around at most"},
       {.key = "weather_station", .name = "Weather station", .kind = TEXT, .pad = WORDS,
-       .hint = "A METAR station (KJFK) for the weather page, or none for the nearest to the place", .most = 4},
+       .hint = "A METAR station (KJFK) for the weather page, leave blank for the nearest station", .most = 4},
 
       // Map: the map under the aircraft, and how it looks.
       {"map", "Map", TEXT,
@@ -97,17 +97,17 @@ inline const std::vector<Row> &rows() {
        .hint = "A server's 256-pixel PNG or JPEG tiles, with {z}, {x} and {y}: https://example.com/{z}/{x}/{y}.png",
        .most = 200},
       {"theme", "Appearance", TEXT, {{"dark", "Dark"}, {"light", "Light"}}, TILE_MAPS},
-      {"map_brightness", "Map brightness", NUMBER,
+      {"map_brightness", "Brightness", NUMBER,
        {{"30", "30%"}, {"40", "40%"}, {"50", "50%"}, {"60", "60%"}, {"70", "70%"}, {"80", "80%"}, {"90", "90%"},
         {"100", "100%"}},
        TILE_MAPS, WHOLE, "%", "Percent of the map's light, 10 to 100"},
-      {"tile_scale", "Map text", NUMBER, {{"0", "Default"}, {"1", "Small"}, {"2", "Large"}}, DRAWN},
+      {"tile_scale", "Text", NUMBER, {{"0", "Default"}, {"1", "Small"}, {"2", "Large"}}, DRAWN},
       {"place_names", "Place names", FLAG, {}, NAMED},
       {.key = "tint", .name = "Phosphor color", .kind = COLOR, .maps = SCOPE},
       {"scope", "Scope overlay", FLAG, {}, SCOPE},
       {"sweep", "Beam sweeps", FLAG, {}, SCOPE},
 
-      // Over the map: what is drawn on top of it.
+      // Map Overlays: what is drawn on top of it.
       {"rings", "Range rings", FLAG, {}},
       {"airspace", "Airspace", FLAG, {}},
       {"radar_overlay", "Weather radar", FLAG, {}, TILE_MAPS},
@@ -124,22 +124,23 @@ inline const std::vector<Row> &rows() {
       {"glide", "Smooth motion", FLAG, {}},
       {"photos", "Photos", FLAG, {}},
 
-      // Which aircraft: the aircraft shown, and the ones always shown.
-      {"most", "Most aircraft", NUMBER,
+      // Aircraft Filter: the aircraft shown, and the ones always shown.
+      {"most", "Max aircraft", NUMBER,
        {{"5", "5"}, {"10", "10"}, {"15", "15"}, {"20", "20"}, {"30", "30"}, {"40", "40"}, {"60", "60"}},
        ALL, WHOLE, "", "1 to 60"},
       {.key = "alt_min", .name = "Lowest", .kind = NUMBER, .pad = WHOLE, .unit = " ft",
        .hint = "Feet, 0 to 60000, and no higher than the highest"},
       {.key = "alt_max", .name = "Highest", .kind = NUMBER, .pad = WHOLE, .unit = " ft",
        .hint = "Feet, 0 to 60000, and no lower than the lowest"},
-      {"ground", "On the ground", FLAG, {}},
+      {"ground", "Ground", FLAG, {}},
       {.key = "watch", .name = "Watched", .kind = TEXT, .pad = WORDS,
-       .hint = "A registration, callsign or ICAO hex and a color (red, orange, amber, green, blue, purple), with a "
-               "comma between: N12345 red, BAW123 blue",
+       .hint = "Comma separated list of aircraft and highlight color (space separated) by registration, callsign, or "
+               "ICAO hex. Valid colors include red, orange, amber, green, blue, and purple. Example: N12345 red, "
+               "BAW123 blue",
        .most = 240},
 
       // Alerts: an aircraft passing close by, along the top as a watched one is (watched aircraft and emergencies always).
-      {"overhead", "Close by", FLAG, {}},
+      {"overhead", "Aircraft nearby", FLAG, {}},
       {.key = "overhead_nm", .name = "Within", .kind = NUMBER,
        .choices = {{"1", "1 NM"}, {"2", "2 NM"}, {"3", "3 NM"}, {"5", "5 NM"}, {"10", "10 NM"}},
        .pad = WHOLE, .unit = " NM", .hint = "Nautical miles from the place, 1 to 20", .needs = {"overhead"}},
@@ -150,7 +151,7 @@ inline const std::vector<Row> &rows() {
 
       // Follow an aircraft: one aircraft, wherever it flies.
       {.key = "follow", .name = "Aircraft", .kind = TEXT, .pad = WORDS,
-       .hint = "An aircraft to follow anywhere: its registration (N12345, G-EUPT), callsign (BAW286) or flight number "
+       .hint = "Aircraft to follow (anywhere): registration (N12345, G-EUPT), callsign (BAW286) or flight number "
                "(BA 286). Empty to stop",
        .most = 12},
       {.key = "follow_label", .name = "Its label", .kind = TEXT,
@@ -191,7 +192,7 @@ inline const std::vector<Row> &rows() {
        {{"5", "5%"}, {"10", "10%"}, {"20", "20%"}, {"30", "30%"}, {"40", "40%"}, {"50", "50%"}, {"60", "60%"},
         {"70", "70%"}, {"80", "80%"}, {"90", "90%"}, {"100", "100%"}},
        ALL, WHOLE, "%", "Percent, 0 to 100"},
-      {"sleep_min", "Screen off", NUMBER,
+      {"sleep_min", "Auto off", NUMBER,
        {{"0", "Never"}, {"1", "1 min"}, {"5", "5 min"}, {"10", "10 min"}, {"15", "15 min"}, {"30", "30 min"},
         {"60", "1 hour"}, {"120", "2 hours"}},
        ALL, WHOLE, " min", "Minutes without a touch, 0 for never, up to 1440"},
@@ -202,14 +203,14 @@ inline const std::vector<Row> &rows() {
       {.key = "bed_on", .name = "On at", .kind = TEXT, .pad = CLOCK, .hint = "The time of day, 07:00",
        .needs = {"bedtime", "bed_wake"}},
       // With the screen off: the aircraft still asked for, and the alerts that turn it on or keep it on.
-      {"sleep_poll", "Aircraft while off", FLAG, {}},
+      {"sleep_poll", "Track aircraft while off", FLAG, {}},
       {.key = "sleep_refresh_s", .name = "Refresh while off", .kind = NUMBER,
        .choices = {{"30", "30 s"}, {"60", "1 min"}, {"120", "2 min"}, {"300", "5 min"}, {"600", "10 min"}},
        .pad = WHOLE, .unit = " s",
        .hint = "Seconds between the exchanges' reports with the screen off, 10 to 900; a radio or a receiver keeps "
                "its own pace",
        .needs = {"sleep_poll"}},
-      {.key = "alert_wake", .name = "Wake for alerts", .kind = FLAG, .needs = {"sleep_poll"}},
+      {.key = "alert_wake", .name = "Wake on alerts", .kind = FLAG, .needs = {"sleep_poll"}},
       {"alert_awake", "On for alerts", FLAG, {}},
       // Always shown: bedtime goes by it, and so do the day's tally (from midnight) and the weather's times.
       {"timezone", "Time zone", TEXT,
@@ -225,7 +226,7 @@ inline const std::vector<Row> &rows() {
       // Another way up restarts the Skyscope when the menu is saved.
       {"rotation", "Rotation", NUMBER,
        {{"0", "0\xC2\xB0"}, {"90", "90\xC2\xB0"}, {"180", "180\xC2\xB0"}, {"270", "270\xC2\xB0"}}},
-      // On a big glass, the calendar beside the map (calpage.cpp); on or off restarts the Skyscope when saved.
+      // On a big glass, the calendar beside the map (calpage.cpp).
       {.key = "calendar_panel", .name = "Calendar", .kind = TEXT,
        .choices = {{"off", "Off"}, {"day", "Day"}, {"week", "Week"}, {"month", "Month"}}, .big = true},
 
@@ -259,8 +260,8 @@ struct Group {
 };
 inline const std::vector<Group> &groups() {
   static const std::vector<Group> table = {
-      {"place", "Place"},           {"map", "Map"},                {"rings", "Over the map"},
-      {"marker", "Aircraft"},       {"most", "Which aircraft"},    {"overhead", "Alerts"},
+      {"place", "Location"},           {"map", "Map"},                {"rings", "Map Overlays"},
+      {"marker", "Aircraft"},       {"most", "Aircraft Filter"},    {"overhead", "Alerts"},
       {"follow", "Follow an aircraft"}, {"feed", "Source"},            {"brightness", "Screen"},
       {"volume", "Sound"},          {"password", "Network"}};
   return table;

@@ -375,6 +375,7 @@ struct Rule {
   int64_t until = 0;            // wall clock (UTC when until_utc)
   std::vector<std::pair<int, int>> by_day;  // (n, weekday 0 Sunday): n 0 for every one, 2 the second, -1 the last
   std::vector<int> by_month_day, by_month;
+  std::vector<int> by_set_pos;  // of the days a period has, only these: 1 the first, -1 the last
   int week_start = 1;  // Monday, as RFC 5545 has it unless WKST says otherwise
 };
 inline Rule read_repeat(const std::string &text) {
@@ -430,12 +431,18 @@ inline Rule read_repeat(const std::string &text) {
         const int n = std::atoi(d.c_str());
         if (n >= 1 && n <= 12) r.by_month.push_back(n);
       });
+    } else if (key == "BYSETPOS") {
+      list([&](const std::string &d) {
+        const int n = std::atoi(d.c_str());
+        if (n != 0 && n >= -366 && n <= 366) r.by_set_pos.push_back(n);
+      });
     }
   }
   return r;
 }
 
-// The days (from 1970) of month `m` of year `y` that `r`'s BYDAY or BYMONTHDAY pick, or `day` alone for neither.
+// The days (from 1970) of month `m` of year `y` that `r`'s BYDAY or BYMONTHDAY pick (both: the days of the month that
+// are such a weekday, Friday the 13th), or `day` alone for neither.
 inline std::vector<int64_t> days_of_month(const Rule &r, int y, int m, int day) {
   std::vector<int64_t> out;
   const int dim = days_in_month(y, m);
@@ -443,7 +450,10 @@ inline std::vector<int64_t> days_of_month(const Rule &r, int y, int m, int day) 
   if (!r.by_month_day.empty()) {
     for (int n : r.by_month_day) {
       const int d = n > 0 ? n : dim + n + 1;
-      if (d >= 1 && d <= dim) out.push_back(first + d - 1);
+      if (d < 1 || d > dim) continue;
+      bool on = r.by_day.empty();
+      for (const auto &bd : r.by_day) on = on || bd.second == weekday(first + d - 1);
+      if (on) out.push_back(first + d - 1);
     }
   } else if (!r.by_day.empty()) {
     for (const auto &[n, wd] : r.by_day) {
@@ -467,11 +477,28 @@ inline std::vector<int64_t> days_of_month(const Rule &r, int y, int m, int day) 
   return out;
 }
 
-// The starts (wall clock) of the occurrences of an event first at `first` (wall clock) repeating by `r`, those up to
-// `to` (wall clock), at most `most` of them: the first among them, as the event itself is the first. `unix_of` turns a
-// wall time into Unix seconds, for an UNTIL written in UTC. COUNT counts from the first, whether or not it is wanted.
+// Of a period's days, in order, those BYSETPOS picks ("the last weekday of the month" is every weekday of it, and -1);
+// all of them for none.
+inline std::vector<int64_t> picked(const Rule &r, std::vector<int64_t> days) {
+  if (r.by_set_pos.empty()) return days;
+  std::vector<int64_t> out;
+  const int n = (int) days.size();
+  for (int pos : r.by_set_pos) {
+    const int i = pos > 0 ? pos - 1 : n + pos;
+    if (i >= 0 && i < n) out.push_back(days[i]);
+  }
+  std::sort(out.begin(), out.end());
+  out.erase(std::unique(out.begin(), out.end()), out.end());
+  return out;
+}
+
+// The starts (wall clock) of the occurrences of an event first at `first` (wall clock) repeating by `r`, those from
+// `from` to `to` (wall clock), at most `most` of them: the first among them, as the event itself is the first.
+// `unix_of` turns a wall time into Unix seconds, for an UNTIL written in UTC. COUNT counts from the first, whether or
+// not it is wanted. `most` is of those wanted alone: a daily event years old still has its days about now.
 template<typename UnixOf>
-std::vector<int64_t> occurrences(const Rule &r, int64_t first, int64_t to, size_t most, UnixOf unix_of) {
+std::vector<int64_t> occurrences(const Rule &r, int64_t first, int64_t to, size_t most, UnixOf unix_of,
+                                 int64_t from = INT64_MIN) {
   std::vector<int64_t> out;
   const int64_t day0 = floor_div(first, 86400), time_of_day = first - day0 * 86400;
   int y0, m0, d0;
@@ -482,6 +509,10 @@ std::vector<int64_t> occurrences(const Rule &r, int64_t first, int64_t to, size_
   auto take = [&](int64_t day) {
     if (done || day < day0) return;
     const int64_t wall = day * 86400 + time_of_day;
+    if (wall < from) {
+      if (r.count && ++counted >= r.count) done = true;
+      return;
+    }
     if (r.has_until) {
       const bool past = r.until_date ? day > floor_div(r.until, 86400)
                         : r.until_utc ? unix_of(wall) > r.until
@@ -505,10 +536,16 @@ std::vector<int64_t> occurrences(const Rule &r, int64_t first, int64_t to, size_
     take(day0);
     return out;
   }
-  // Each period in turn, at most this many: a rule of no end is cut off by `to` long before.
-  for (int k = 0; k < 5000 && !done; ++k) {
+  // Each period in turn, at most this many: a rule of no end is cut off by `to` long before. With no COUNT to keep,
+  // those well before `from` are passed over at once (the longest a period can be, and one to spare).
+  int64_t begin = 0;
+  if (!r.count && from > first) {
+    const int longest = r.freq == Rule::DAILY ? 1 : r.freq == Rule::WEEKLY ? 7 : r.freq == Rule::MONTHLY ? 31 : 366;
+    begin = std::max<int64_t>(0, (floor_div(from, 86400) - day0) / longest / r.interval - 1);
+  }
+  for (int64_t k = begin; k < begin + 20000 && !done; ++k) {
     if (r.freq == Rule::DAILY) {
-      const int64_t day = day0 + (int64_t) k * r.interval;
+      const int64_t day = day0 + k * r.interval;
       int y, m, d;
       civil_from_days(day, y, m, d);
       bool on = month_ok(m);
@@ -519,27 +556,29 @@ std::vector<int64_t> occurrences(const Rule &r, int64_t first, int64_t to, size_
       if (on) take(day);
       else if (day * 86400 > to) done = true;
     } else if (r.freq == Rule::WEEKLY) {
-      const int64_t week = day0 - (weekday(day0) - r.week_start + 7) % 7 + (int64_t) k * 7 * r.interval;
+      const int64_t week = day0 - (weekday(day0) - r.week_start + 7) % 7 + k * 7 * r.interval;
       std::vector<int64_t> days;
       if (r.by_day.empty()) days.push_back(week + (weekday(day0) - r.week_start + 7) % 7);
       for (const auto &bd : r.by_day) days.push_back(week + (bd.second - r.week_start + 7) % 7);
       std::sort(days.begin(), days.end());
       days.erase(std::unique(days.begin(), days.end()), days.end());
-      for (int64_t day : days) take(day);
+      for (int64_t day : picked(r, std::move(days))) take(day);
       if (week * 86400 > to) done = true;
     } else {
       const bool monthly = r.freq == Rule::MONTHLY;
-      const int64_t step = (int64_t) k * r.interval;
+      const int64_t step = k * r.interval;
       const int year = monthly ? (int) (y0 + (m0 - 1 + step) / 12) : (int) (y0 + step);
       std::vector<int> months;
       if (monthly) months.push_back((int) ((m0 - 1 + step) % 12) + 1);
       else if (r.by_month.empty()) months.push_back(m0);
       else months = r.by_month;
       std::sort(months.begin(), months.end());
+      std::vector<int64_t> days;
       for (int m : months) {
         if (monthly && !month_ok(m)) continue;
-        for (int64_t day : days_of_month(r, year, m, d0)) take(day);
+        for (int64_t day : days_of_month(r, year, m, d0)) days.push_back(day);
       }
+      for (int64_t day : picked(r, std::move(days))) take(day);
       if (days_from_civil(year, monthly ? months.back() : 12, 1) * 86400 > to) done = true;
     }
   }
@@ -584,6 +623,8 @@ using Entries = std::vector<Entry, InPsram<Entry>>;
 // The most events kept, and the span they are kept for: the month before (a month's page begins up to five weeks back)
 // and the two after.
 constexpr size_t MOST_ENTRIES = 500, MOST_PENDING = 800;
+// The most times left out of one series, and of them all: those about now, a daily event's at most one a day.
+constexpr size_t MOST_LEFT_OUT = 120, MOST_LEFT_OUT_ALL = 4000;
 constexpr int64_t SHOWN_BEFORE_S = 35 * 86400, SHOWN_AHEAD_S = 63 * 86400;
 
 // `text` into `out` (`size` bytes with its end), cut where a whole character ends.
@@ -617,15 +658,17 @@ class Reader {
     have_pending_ = false;
     std::vector<Leg> out;
     for (const Held &h : held_) {
-      Leg leg;
-      leg.flight = h.flight;
-      leg.known = h.known;
-      leg.departs = unix_of_(h.start);
-      if (h.end.set) leg.arrives = unix_of_(h.end);
-      else if (h.duration_s > 0) leg.arrives = leg.departs + h.duration_s;
-      if (leg.arrives <= leg.departs) leg.arrives = leg.departs + DEFAULT_LEG_S;
-      if (leg.arrives < now_ - KEPT_BEFORE_S || leg.departs > now_ + KEPT_AHEAD_S) continue;
-      if (std::find(out.begin(), out.end(), leg) == out.end()) out.push_back(leg);
+      for (int64_t wall : starts_(h.series, h.start, now_ - KEPT_BEFORE_S - 3 * 86400, now_ + KEPT_AHEAD_S + 86400)) {
+        Leg leg;
+        leg.flight = h.flight;
+        leg.known = h.known;
+        leg.departs = unix_of_(moved_by_(h.start, wall - h.start.wall));
+        if (h.end.set) leg.arrives = unix_of_(moved_by_(h.end, wall - h.start.wall));
+        else if (h.duration_s > 0) leg.arrives = leg.departs + h.duration_s;
+        if (leg.arrives <= leg.departs) leg.arrives = leg.departs + DEFAULT_LEG_S;
+        if (leg.arrives < now_ - KEPT_BEFORE_S || leg.departs > now_ + KEPT_AHEAD_S) continue;
+        if (std::find(out.begin(), out.end(), leg) == out.end()) out.push_back(leg);
+      }
     }
     std::sort(out.begin(), out.end(), [](const Leg &a, const Leg &b) {
       return a.departs != b.departs ? a.departs < b.departs : a.flight < b.flight;
@@ -647,11 +690,27 @@ class Reader {
     int64_t wall = 0;
     std::string zone;  // its TZID; "" for UTC or floating
   };
+  // A time a series leaves out (EXDATE), or that another event of it takes the place of (RECURRENCE-ID): as the
+  // calendar wrote it, its zone by its place in zone_names_, as the zones may be read only later. `day` for a date
+  // alone.
+  struct LeftOut {
+    int64_t wall = 0;
+    uint8_t zone = 255;
+    bool utc = false, day = false;
+  };
+  // How an event repeats: its rule ("" for once), its series, and what it leaves out, by its place in left_out_.
+  struct Series {
+    std::string rule;
+    uint32_t uid = 0;
+    uint16_t left_at = 0, left_count = 0;
+    bool all_day = false;
+  };
   struct Held {
     std::string flight;
     bool known = true;
     Time start, end;
     int64_t duration_s = 0;
+    Series series;
   };
 
   // A physical line ended: one that starts with a space or a tab goes on the line before it (RFC 5545's folding);
@@ -738,16 +797,17 @@ class Reader {
     bool cancelled = false, all_day = false;
     std::string rule, uid;     // how it repeats (RRULE), and the series it is of
     Time moved_from;           // RECURRENCE-ID: the time of its series' occurrence it stands in place of
-    std::vector<int64_t> not_on;  // EXDATE: occurrences left out, wall clock
+    bool moved_day = false;    // a date alone
+    std::vector<LeftOut> not_on;  // EXDATE: occurrences left out, those about now
   };
   // An event kept for the view until the calendar has been read whole (its zones may come after it). Plain bytes in
   // PSRAM, with its zones by their place in zone_names_ (255 for none).
   struct PendingEntry {
     int64_t start = 0, end = 0, duration_s = 0;  // wall clock
     bool start_utc = false, end_utc = false, end_set = false, all_day = false, known = false;
-    uint8_t start_zone = 255, end_zone = 255, not_on_count = 0;
+    uint8_t start_zone = 255, end_zone = 255;
+    uint16_t left_at = 0, left_count = 0;
     uint32_t uid = 0;
-    int64_t not_on[10] = {};
     char flight[12] = {}, title[64] = {}, rule[100] = {};
   };
   struct OnsetBeingRead {
@@ -805,20 +865,19 @@ class Reader {
     } else if (name == "UID") {
       event_.uid = value;
     } else if (name == "RECURRENCE-ID") {
-      bool date_only = false;
       Time &t = event_.moved_from;
-      t.set = read_time(value, t.wall, t.utc, date_only);
+      t.set = read_time(value, t.wall, t.utc, event_.moved_day);
       t.zone = t.utc ? "" : param_(params, "TZID");
     } else if (name == "EXDATE") {
-      for (size_t at = 0; at < value.size() && event_.not_on.size() < 64;) {
+      // Only those about now are kept: a meeting of many years can have left out hundreds.
+      const std::string zone = param_(params, "TZID");
+      for (size_t at = 0; at < value.size() && event_.not_on.size() < MOST_LEFT_OUT;) {
         size_t end = value.find(',', at);
         if (end == std::string::npos) end = value.size();
-        int64_t wall;
-        bool utc, date_only;
-        if (read_time(value.substr(at, end - at), wall, utc, date_only)) {
-          // One in UTC is kept negative (every time after 1970 is positive), to be compared in Unix seconds once
-          // the event's zone is known (make_entries_).
-          event_.not_on.push_back(utc ? -wall - 1 : wall);
+        LeftOut l;
+        if (read_time(value.substr(at, end - at), l.wall, l.utc, l.day) && about_now_(l.wall)) {
+          l.zone = l.utc ? 255 : zone_index_(zone);
+          event_.not_on.push_back(l);
         }
         at = end + 1;
       }
@@ -886,12 +945,45 @@ class Reader {
     }
     if (flight.empty()) flight = flight_in(e.summary, known, airline_);
     if (flight.empty()) flight = flight_in(e.location, known, airline_);
-    if (keep_entries_) keep_entry_(e, flight, known);
-    if (flight.empty() || e.cancelled || e.all_day) return;
-    const int64_t slack = 2 * 86400;
-    if (e.start.wall < now_ - KEPT_BEFORE_S - slack - 86400 || e.start.wall > now_ + KEPT_AHEAD_S + slack) return;
-    if (held_.size() >= MOST_HELD) return;
-    held_.push_back({flight, known, e.start, e.end, e.duration_s});
+    // In place of a series' occurrence: that occurrence is left out of it (and canceled, it leaves it empty).
+    if (e.moved_from.set && !e.uid.empty() && moved_.size() < 400 && about_now_(e.moved_from.wall)) {
+      const Time &t = e.moved_from;
+      moved_.push_back({hash_(e.uid), {t.wall, zone_index_(t.zone), t.utc, e.moved_day}});
+    }
+    if (e.cancelled) return;
+    const int64_t slack = 2 * 86400, before = now_ - KEPT_BEFORE_S - slack - 86400, ahead = now_ + KEPT_AHEAD_S + slack;
+    const bool leg = !flight.empty() && !e.all_day && held_.size() < MOST_HELD &&
+                     falls_in_(e, e.start.wall, before, ahead);
+    const int64_t end = std::max(e.start.wall, e.end.set ? e.end.wall : e.start.wall + e.duration_s);
+    const bool entry = keep_entries_ && pending_entries_.size() < MOST_PENDING &&
+                       falls_in_(e, end, now_ - SHOWN_BEFORE_S - slack, now_ + SHOWN_AHEAD_S + slack);
+    if (!leg && !entry) return;
+    Series series;
+    series.uid = hash_(e.uid);
+    series.all_day = e.all_day;
+    if (repeats_(e)) {
+      series.rule = e.rule;
+      series.left_at = (uint16_t) left_out_.size();
+      for (const LeftOut &l : e.not_on)
+        if (left_out_.size() < MOST_LEFT_OUT_ALL) left_out_.push_back(l);
+      series.left_count = (uint16_t) (left_out_.size() - series.left_at);
+    }
+    if (entry) keep_entry_(e, series, flight, known);
+    if (leg) held_.push_back({flight, known, e.start, e.end, e.duration_s, series});
+  }
+
+  // Whether a wall time is within what is kept at all, with room for its zone.
+  bool about_now_(int64_t wall) const {
+    return wall >= now_ - SHOWN_BEFORE_S - 5 * 86400 && wall <= now_ + SHOWN_AHEAD_S + 5 * 86400;
+  }
+  static bool repeats_(const Event &e) { return !e.rule.empty() && !e.moved_from.set; }
+  // Whether an event may fall between two wall times: once, by its start and its end (`end`); one that repeats, when
+  // its series may still run then.
+  static bool falls_in_(const Event &e, int64_t end, int64_t from, int64_t to) {
+    if (e.start.wall > to) return false;
+    if (!repeats_(e)) return end >= from;
+    const Rule r = read_repeat(e.rule);
+    return r.freq != Rule::NONE && !(r.has_until && r.until < from);
   }
 
   static uint32_t hash_(const std::string &text) {
@@ -916,23 +1008,40 @@ class Reader {
     return t;
   }
 
-  // An event kept for the view, when it falls about now: one that repeats, when its series may still run then. One in
-  // place of a series' occurrence takes that occurrence's place (canceled, it leaves it empty).
-  void keep_entry_(const Event &e, const std::string &flight, bool known) {
-    const uint32_t uid = hash_(e.uid);
-    if (e.moved_from.set && moved_.size() < 400) moved_.push_back({uid, e.moved_from.wall});
-    if (e.cancelled) return;
-    const int64_t slack = 2 * 86400, from = now_ - SHOWN_BEFORE_S - slack, to = now_ + SHOWN_AHEAD_S + slack;
-    const bool repeats = !e.rule.empty() && !e.moved_from.set;
-    if (e.start.wall > to) return;
-    if (repeats) {
-      const Rule r = read_repeat(e.rule);
-      if (r.freq == Rule::NONE || (r.has_until && r.until < from)) return;
-    } else {
-      const int64_t end = e.end.set ? e.end.wall : e.start.wall + std::max<int64_t>(e.duration_s, 0);
-      if (std::max(end, e.start.wall) < from) return;
-    }
-    if (pending_entries_.size() >= MOST_PENDING) return;
+  // `t` that much later on its own clock.
+  static Time moved_by_(Time t, int64_t seconds) {
+    t.wall += seconds;
+    return t;
+  }
+  // The starts (wall clock) from `from` to `to` of an event that first begins at `start`: its own when it does not
+  // repeat, else those of its series, without the ones left out or moved.
+  std::vector<int64_t> starts_(const Series &s, const Time &start, int64_t from, int64_t to) const {
+    if (s.rule.empty()) return {start.wall};
+    // All day: on the Skyscope's own clock, whatever zone it names.
+    auto unix_at = [&](int64_t wall) {
+      return s.all_day ? wall - home_offset(home_, wall) : unix_of_(moved_by_(start, wall - start.wall));
+    };
+    std::vector<int64_t> starts = occurrences(read_repeat(s.rule), start.wall, to, 400, unix_at, from);
+    // Compared in Unix seconds, as the calendar may write them in UTC or in another zone than the series; by the day
+    // where either has no time.
+    std::vector<int64_t> times, days;
+    auto leave_out = [&](const LeftOut &l) {
+      if (l.day || s.all_day) days.push_back(floor_div(l.wall, 86400));
+      else times.push_back(unix_of_(time_of_(l.wall, l.utc, l.zone)));
+    };
+    for (size_t i = 0; i < s.left_count; ++i) leave_out(left_out_[s.left_at + i]);
+    for (const auto &[uid, l] : moved_)
+      if (uid == s.uid) leave_out(l);
+    if (times.empty() && days.empty()) return starts;
+    starts.erase(std::remove_if(starts.begin(), starts.end(), [&](int64_t wall) {
+      return std::find(days.begin(), days.end(), floor_div(wall, 86400)) != days.end() ||
+             (!times.empty() && std::find(times.begin(), times.end(), unix_at(wall)) != times.end());
+    }), starts.end());
+    return starts;
+  }
+
+  // An event kept for the view.
+  void keep_entry_(const Event &e, const Series &series, const std::string &flight, bool known) {
     PendingEntry p;
     p.start = e.start.wall;
     p.start_utc = e.start.utc;
@@ -944,13 +1053,13 @@ class Reader {
     p.duration_s = e.duration_s;
     p.all_day = e.all_day;
     p.known = known;
-    p.uid = uid;
+    p.uid = series.uid;
+    p.left_at = series.left_at;
+    p.left_count = series.left_count;
     copy_cut(p.flight, sizeof(p.flight), flight);
     copy_cut(p.title, sizeof(p.title), e.summary.empty() ? std::string("(No title)") : e.summary);
     // A rule too long to keep whole is not kept at all: the event shows once, as it would with none.
-    if (repeats && e.rule.size() < sizeof(p.rule)) copy_cut(p.rule, sizeof(p.rule), e.rule);
-    for (int64_t n : e.not_on)
-      if (p.not_on_count < 10) p.not_on[p.not_on_count++] = n;
+    if (series.rule.size() < sizeof(p.rule)) copy_cut(p.rule, sizeof(p.rule), series.rule);
     pending_entries_.push_back(p);
   }
 
@@ -964,30 +1073,21 @@ class Reader {
         return p.all_day ? wall - home_offset(home_, wall) : unix_of_(time_of_(wall, utc, zone));
       };
       const int64_t length = p.end_set ? p.end - p.start : p.all_day ? 86400 : std::max<int64_t>(p.duration_s, 0);
-      std::vector<int64_t> starts;
-      if (p.rule[0]) {
-        // The wall clock the series runs to: `to`, on the event's own clock, with a day to spare.
-        starts = occurrences(read_repeat(p.rule), p.start, to + 2 * 86400 + 14 * 3600, 400,
-                             [&](int64_t wall) { return unix_at(wall, p.start_utc, p.start_zone); });
-      } else {
-        starts.push_back(p.start);
-      }
-      for (int64_t wall : starts) {
-        if (p.rule[0]) {
-          bool skip = false;
-          for (const auto &[uid, at] : moved_) skip = skip || (uid == p.uid && at == wall);
-          for (int i = 0; i < p.not_on_count; ++i) {
-            const int64_t n = p.not_on[i];
-            // In UTC (kept negative): compared in Unix seconds; else on the series' own clock, or its day for one
-            // all day.
-            if (n < 0) skip = skip || -(n + 1) == unix_at(wall, p.start_utc, p.start_zone);
-            else skip = skip || n == wall || (p.all_day && floor_div(n, 86400) == floor_div(wall, 86400));
-          }
-          if (skip) continue;
-        }
+      Series series;
+      series.rule = p.rule;
+      series.uid = p.uid;
+      series.left_at = p.left_at;
+      series.left_count = p.left_count;
+      series.all_day = p.all_day;
+      // From as far back as one still going on would begin, to `to` on the event's own clock, with a day to spare.
+      for (int64_t wall : starts_(series, time_of_(p.start, p.start_utc, p.start_zone),
+                                  from - std::max<int64_t>(length, 0) - 2 * 86400, to + 2 * 86400 + 14 * 3600)) {
         Entry en;
         en.start = unix_at(wall, p.start_utc, p.start_zone);
-        en.end = p.end_set && !p.rule[0] ? unix_at(p.end, p.end_utc, p.end_zone) : en.start + length;
+        // Its end as much later as its start, on the end's own clock: a flight lands in another zone than it left.
+        if (p.end_set) en.end = unix_at(p.end + (wall - p.start), p.end_utc, p.end_zone);
+        else if (p.all_day) en.end = unix_at(wall + length, false, 255);
+        else en.end = en.start + length;
         if (en.end < en.start) en.end = en.start;
         if (en.end < from || en.start > to) continue;
         en.all_day = p.all_day;
@@ -1038,7 +1138,8 @@ class Reader {
   bool keep_entries_ = false;
   std::vector<PendingEntry, InPsram<PendingEntry>> pending_entries_;
   std::vector<std::string> zone_names_;
-  std::vector<std::pair<uint32_t, int64_t>> moved_;  // (series, wall clock) of occurrences another event replaces
+  std::vector<std::pair<uint32_t, LeftOut>> moved_;  // (series, when) of occurrences another event replaces
+  std::vector<LeftOut, InPsram<LeftOut>> left_out_;  // every kept series' EXDATEs, each series' together
   Entries entries_;
   std::string physical_, pending_;
   bool have_pending_ = false, calendar_ = false;
@@ -1178,6 +1279,16 @@ inline std::vector<size_t> on_day(const Entries &e, int64_t day, const schedule:
     if (en.start < to && (en.end > from || (en.end == en.start && en.start >= from))) out.push_back(i);
   }
   return out;
+}
+
+// Whether `en` is the flight being followed, `follow`: of a flight that repeats, the one time it flies now. `begun` is
+// when the one the calendar began was to leave (settings.h calendar_last), 0 for a flight followed by hand; a flight
+// moved in the calendar since is still the one.
+constexpr int64_t SAME_FLIGHT_S = 12 * 3600, BY_HAND_S = 4 * 3600;
+inline bool followed(const Entry &en, const std::string &follow, int64_t begun, int64_t now) {
+  if (!en.flight[0] || follow != en.flight) return false;
+  if (begun) return std::llabs(en.start - begun) < SAME_FLIGHT_S;
+  return now >= en.start - BY_HAND_S && now < en.end + BY_HAND_S;
 }
 
 // "14:05": a Unix time on the Skyscope's clock.

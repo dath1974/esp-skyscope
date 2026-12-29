@@ -295,7 +295,25 @@ def test_calendar(screen: Screen, run: Run, original: dict):
                   "found flying: when it was found", str(trip.get("departure")))
         # Its page (calpage.cpp): a tap on the status line opens it at today, and its tabs change the view.
         ui = screen.json("/api/ui")[1]
-        if run.check(ui.get("status_opens_calendar") is True, "a tap on the status line opens the calendar"):
+        if ui.get("calendar_panel"):
+            run.check(ui.get("status_opens_calendar") is False,
+                      "beside the map already: the status line opens no other")
+        elif status.get("big_glass"):
+            # On a big glass it comes beside the map and goes again, the map laid out anew, with no restart.
+            up = status["uptime_s"]
+            whole = (ui["width"], ui["height"])
+            screen.json("/api/touch", {"gesture": "tap", "x": ui["status_at"]["x"], "y": ui["status_at"]["y"]})
+            ui = wait_for(lambda: (lambda u: u if u.get("calendar_panel") else None)(
+                screen.json("/api/ui")[1]), 10, 0.5)
+            if run.check(ui is not None and (ui["width"], ui["height"]) != whole,
+                         "a tap on the status line puts the calendar beside the map"):
+                at = ui["calendar_panel"]["close"]
+                screen.json("/api/touch", {"gesture": "tap", "x": at["x"], "y": at["y"]})
+                ui = wait_for(lambda: (lambda u: u if not u.get("calendar_panel") else None)(
+                    screen.json("/api/ui")[1]), 20, 0.5) or {}
+                run.check((ui.get("width"), ui.get("height")) == whole, "and its Close gives the map the glass again")
+            run.check(screen.json("/api/status")[1]["uptime_s"] >= up, "with no restart")
+        elif run.check(ui.get("status_opens_calendar") is True, "a tap on the status line opens the calendar"):
             screen.json("/api/touch", {"gesture": "tap", "x": ui["status_at"]["x"], "y": ui["status_at"]["y"]})
             page = wait_for(lambda: screen.json("/api/ui")[1].get("calendar"), 5, 0.5) or {}
             run.check(page.get("view") == "day" and page.get("title", "").startswith("Today") and
@@ -958,10 +976,10 @@ def test_asleep(screen: Screen, run: Run, original: dict, server):
         since = time.time() + 2
         time.sleep(20)
         planes = [r for r in server.feed.log(since) if is_feed(r)]
-        run.check(not planes, "with Aircraft while off unset, none asked", f"{len(planes)} asked")
+        run.check(not planes, "with Track aircraft while off unset, none asked", f"{len(planes)} asked")
         screen.json("/api/settings", {"sleep_poll": True})
 
-        # An alert with Wake for alerts unset: told (Home Assistant hears of it), the screen dark and quiet.
+        # An alert with Wake on alerts unset: told (Home Assistant hears of it), the screen dark and quiet.
         before = ui()
         server.feed.set(scenario="watched")
         told = wait_for(lambda: (lambda u: u if u.get("alerts", 0) > before.get("alerts", 0) else None)(ui()), 20, 1)
@@ -972,7 +990,7 @@ def test_asleep(screen: Screen, run: Run, original: dict, server):
         if speaker:
             run.check(now.get("cues", 0) == before.get("cues", 0), "and quiet", f"played {now.get('cue')}")
 
-        # Wake for alerts: an emergency turns it on, with its sound; untouched, dark again some 20 s later.
+        # Wake on alerts: an emergency turns it on, with its sound; untouched, dark again some 20 s later.
         server.feed.set(scenario="empty")
         screen.json("/api/settings", {"alert_wake": True})
         time.sleep(8)
@@ -1936,12 +1954,21 @@ def kept_settings(address: str):
 
 
 def put_back(screen: Screen, original: dict, tries: int = 8) -> bool:
-    """`original` given back to the Skyscope until it has taken it, a few seconds between tries."""
+    """`original` given back to the Skyscope until it has taken it, a few seconds between tries. A calendar's address is
+    never sent by the Skyscope, so it is not in `original`: where there was none, a test's is taken away. Its own
+    calendar may have a flight due by now, which it then follows: that is as it should be too."""
+    begun = {"follow", "follow_hex", "own_range_nm", "range_nm", "calendar_follow", "calendar_last"}
+    given = {**original, "calendar_url": ""} if original.get("calendar_set") is False else original
     for _ in range(tries):
         try:
-            if screen.json("/api/settings")[1] == original:
+            now = screen.json("/api/settings")[1]
+            if now == original:
                 return True
-            screen.json("/api/settings", original)
+            if original.get("calendar_set") and now.get("follow") and now["follow"] == now.get("calendar_follow") and \
+                    now.get("calendar_last", 0) > original.get("calendar_last", 0) and \
+                    all(now.get(k) == v for k, v in original.items() if k not in begun):
+                return True
+            screen.json("/api/settings", given)
         except (OSError, ValueError):
             pass
         time.sleep(4)

@@ -1,0 +1,182 @@
+# What Waveshare's ESP32-P4 boards share: the chip's setup, the link to the Wi-Fi chip beside it, the touch panel, the
+# speaker, the radio and the card's slot, all on the same pins. A board includes this (packages:) and adds its display
+# and backlight; what it says itself goes over what is here.
+#
+# Two things stay in the board's own file, where they are read by more than ESPHome: the chip (esp32: variant, by
+# tools/release_site.py) and the Wi-Fi chip's firmware (update:, by the Makefile and tests/test_release_site.py).
+
+esp32:
+  # The NANO has 16 MB. The 4C has 32, but ESPHome updates over the air past 16 MB only with ESP-IDF's experimental
+  # features, and 16 MB holds two firmwares with room to spare.
+  flash_size: 16MB
+  # Production silicon is rated for 400 MHz, and ESP-IDF offers nothing else for it: asked for 360 MHz, it ran at 400
+  # all the same. ESPHome warns that 400 MHz is experimental on the P4 (early chips may not boot at it), but a v3.2
+  # board runs it through every test.
+  cpu_frequency: 400MHz
+  # Production silicon (v3.x), as the 4C ships and Waveshare's own examples assume. A board with an early chip (its boot
+  # log says "chip revision: v1.x") would need engineering_sample: true and a build of its own: firmware for one does
+  # not start on the other.
+  framework:
+    type: esp-idf
+    version: recommended
+    advanced:
+      assertion_level: SILENT
+      # Built for speed, not size: there is room for it (two firmwares of 7.75 MB each), and the map's aircraft are
+      # drawn faster.
+      compiler_optimization: PERF
+      loop_task_stack_size: 16384
+    # The program runs from PSRAM, not flash, so writing the flash (an update, a saved setting) need not turn off the
+    # cache that the flash and the PSRAM share: with it off, the panel's frame could not be read from the PSRAM and
+    # the glass flashed through the whole of an update.
+    # The cache reads the PSRAM 64 bytes at a time: ESPHome lines LVGL's buffers up for that, and LVGL's use of the P4's
+    # graphics hardware does not build with any other. (128 drew a frame of aircraft in up to a fifth less time, before
+    # LVGL used that hardware.) A cache of 256 KB (not 128) took up to a quarter off, but its 128 KB more come out of
+    # the internal RAM that the radio and the card need too.
+    sdkconfig_options:
+      CONFIG_SPIRAM_XIP_FROM_PSRAM: y
+      CONFIG_CACHE_L2_CACHE_LINE_64B: y
+
+psram:
+  mode: hex
+  speed: 200MHz
+
+# The MIPI-DSI PHY's supply, from the P4's own regulator.
+esp_ldo:
+  - voltage: 2.5V
+    channel: 3
+
+# Wi-Fi comes from the ESP32-C6 on the board (an ESP32-C5 on the dual-band NANO, whose file says so), which runs
+# Espressif's ESP-Hosted firmware.
+esp32_hosted:
+  variant: ESP32C6
+  active_high: true
+  reset_pin: GPIO54
+  clk_pin: GPIO18
+  cmd_pin: GPIO19
+  d0_pin: GPIO14
+  d1_pin: GPIO15
+  d2_pin: GPIO16
+  d3_pin: GPIO17
+
+# The touch panel and the speaker's codec share one bus.
+i2c:
+  id: touch_bus
+  sda: GPIO7
+  scl: GPIO8
+  scan: false
+
+# The GT9271 answers as a GT911 does. Its reset and interrupt lines are not wired to the P4: it is read every 20 ms.
+touchscreen:
+  - platform: gt911
+    id: touch
+    i2c_id: touch_bus
+    update_interval: 20ms
+    display: panel
+
+# The speaker port (on the 4C, a 2-pin MX1.25 beside the USB-A port): an ES8311 codec on the touch bus, fed over I2S, and an
+# NS4150B amplifier that GPIO53 turns on, as Waveshare's board support has them. The codec runs at 48 kHz, 16-bit mono,
+# and a mixer feeds it from three sources: the Skyscope's own sounds (components/skyscope/sound.h), and Home Assistant's
+# announcements and media, each resampled to 48 kHz.
+audio_dac:
+  - platform: es8311
+    id: codec
+    i2c_id: touch_bus
+    address: 0x18
+    sample_rate: 48000
+    bits_per_sample: 16bit
+    use_mclk: true
+
+i2s_audio:
+  - id: i2s_out
+    i2s_lrclk_pin: GPIO10
+    i2s_bclk_pin: GPIO12
+    i2s_mclk_pin: GPIO13
+
+# The amplifier is on only while something plays. Left on, its switching hissed into the radio beside it: a dongle
+# resting on the speaker's case heard no aircraft at all.
+switch:
+  - platform: gpio
+    id: amplifier
+    pin: GPIO53
+    restore_mode: ALWAYS_OFF
+    internal: true
+
+# On as soon as any of the mixer's sources starts (before the sound reaches the codec, so a tap's click is not lost),
+# and off once the codec has stopped, half a second after the last sound.
+interval:
+  - interval: 5ms
+    then:
+      - lambda: |-
+          const bool playing = !id(sounds).is_stopped() || !id(announcements_in).is_stopped() ||
+                               !id(media_in).is_stopped() || !id(codec_out).is_stopped();
+          if (playing != id(amplifier).state) {
+            if (playing) id(amplifier).turn_on(); else id(amplifier).turn_off();
+          }
+
+speaker:
+  - platform: i2s_audio
+    id: codec_out
+    i2s_audio_id: i2s_out
+    dac_type: external
+    i2s_dout_pin: GPIO9
+    audio_dac: codec
+    sample_rate: 48000
+    bits_per_sample: 16bit
+    channel: mono
+  - platform: mixer
+    id: speaker_mixer
+    output_speaker: codec_out
+    num_channels: 1
+    task_stack_in_psram: true
+    source_speakers:
+      # The Skyscope's own: its buffer holds half a second, as a slow pass of the loop may come between two pieces.
+      - id: sounds
+        buffer_duration: 500ms
+      - id: announcements_in
+      - id: media_in
+  - platform: resampler
+    id: announcements
+    output_speaker: announcements_in
+    task_stack_in_psram: true
+  - platform: resampler
+    id: media
+    output_speaker: media_in
+    task_stack_in_psram: true
+
+# The speaker in Home Assistant: its announcements (text to speech) and whatever it plays. Its volume is the Skyscope's
+# own: volume_min and volume_max are sound.h's CODEC_LOW and CODEC_HIGH, so a percentage is as loud from either side.
+media_player:
+  - platform: speaker
+    id: player
+    name: Speaker
+    volume_min: 0.5
+    volume_max: 0.8
+    task_stack_in_psram: true
+    announcement_pipeline:
+      speaker: announcements
+      format: FLAC
+      num_channels: 1
+      sample_rate: 48000
+    media_pipeline:
+      speaker: media
+      format: FLAC
+      num_channels: 1
+      sample_rate: 48000
+
+skyscope:
+  coprocessor_update_id: coprocessor
+  # An RTL-SDR stick (the FlightAware Pro Stick Plus, or any with an R820T or R820T2 tuner) on the board's USB-A port:
+  # "Radio" among the sources. The Pro Stick Plus has its own filter and amplifier; a lower gain suits a stick that is
+  # swamped by aircraft close by.
+  radio:
+    gain: 49.6
+  # The speaker's sounds (an alert's chime, a click), and the media player whose volume is the Skyscope's.
+  speaker: sounds
+  media_player: player
+  # The TF slot, for the map card: slot 0 of the SD/MMC host (its own pins, GPIO 39 to 44, four data lines), powered
+  # by the P4's LDO channel 4, as Waveshare's board support does it. Slot 1 of the same host is the Wi-Fi chip's.
+  card:
+    slot: 0
+    width: 4
+    power_ldo: 4
+    frequency: 40MHz

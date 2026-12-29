@@ -4,7 +4,8 @@ How the code is laid out, how to build and test it, and how releases are made. B
 
 ## Layout
 
-- `skyscope.yaml`: the device config. `boards/`: one file per board, picked by the `board` substitution.
+- `skyscope.yaml`: the device config. `boards/`: one file per board, picked by the `board`
+  substitution; `boards/common/`: what boards share, which their files include.
 - `components/skyscope/`: the firmware, an ESPHome external component. `skyscope.h` explains how its two threads
   share the work. The headers that need no Skyscope are plain C++ with no ESPHome or ESP-IDF includes, so the host tests
   can build them; `AGENTS.md` lists them.
@@ -30,7 +31,7 @@ Node 18 or newer.
 
 - `make test-host`: the C++ host tests (`tests/test_host.cpp`), with the address and undefined-behavior sanitizers.
   `tests/run.sh reply.json` reads a saved feed reply too.
-- `make test-python`: the release manifest, the mock the device tests use, the mock radio, `tools/screenshots.py`,
+- `make test-python`: the release manifest, the mock the device tests use, the mock radio, `tools/screenshots.py`, `tools/rehearsal.py`,
   and that the web server prints no floats (`tests/test_web_stack.py`: its task's small stack ran out over one).
 - `make test-page`: the web page's script (`tests/test_page.mjs`).
 - `make test-markers` draws every aircraft shape on a sheet (`tests/build/markers.png`); CI keeps it with each run.
@@ -74,6 +75,31 @@ way it came in.
   each five on, the aircraft still coming meanwhile.
 - `make test-esp32-public DEVICE=<address>`: the real public services, asked at a test place (New York JFK), to check
   they still answer as the Skyscope expects. Not repeatable, since the sky and the services change.
+
+## A flight from a calendar, rehearsed
+
+`make rehearsal DEVICE=<address>` shows a flight from a calendar on a real Skyscope, to look at the
+box, the map and the calendar's page and to work on them. The Skyscope is sent to this machine (it
+restarts), given a made-up calendar with two flights, and follows them as it would real ones. Type a
+scene and the flight is there, then goes on by itself at its own speed:
+
+- `before`, `looking`, `gate`, `takeoff`, `climb`, `cruise`, `lost`, `descent`, `landing`, `landed`,
+  `gone` and `next` (`list` says what each is), or `all` for every one, with a picture of each.
+- `late 17` has it 17 minutes behind the calendar, `late -5` ahead, from this scene on.
+- `snap` takes a picture, into `tests/build/rehearsal/<board>/`; `calendar` takes the calendar's
+  page as a day, a week and a month.
+- `set theme light` tries a setting; `trip {"name": "ABC123"}` puts other words in the box.
+- `again` plays the scene once more, after installing a new build too.
+- `quit` puts every setting back.
+
+`PLAY=gate,cruise` (or `PLAY=all`) plays those, a picture of each, and ends. From another terminal,
+`tools/rehearsal.py --tell cruise` gives the one running a command, so two can work on the same
+glass: one at the Skyscope, one at the code.
+
+The maps are the real ones, and the glass can be touched meanwhile. A Skyscope's own calendar is kept
+(its address is never shown), unless it is at an `http://` address, which cannot be stood in for.
+`landing` shows a real landing, which the Skyscope believes after ten minutes on the ground;
+`landed` hands it one at once.
 
 ## Pictures
 

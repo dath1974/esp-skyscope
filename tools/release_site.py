@@ -26,8 +26,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def chip_of(board_file: Path) -> str:
-    """The board's chip as ESPHOME_VARIANT names it: esp32s3 is "ESP32-S3", esp32 "ESP32"."""
-    found = re.search(r"^  variant:\s*(\w+)", board_file.read_text(), re.M)
+    """The board's chip as ESPHOME_VARIANT names it: esp32s3 is "ESP32-S3", esp32 "ESP32". It is the one under esp32:,
+    not under esp32_hosted:, which is the Wi-Fi chip beside it."""
+    found = re.search(r"^esp32:\n(?:(?: .*)?\n)*?  variant:\s*(\w+)", board_file.read_text(), re.M)
     if not found:
         raise SystemExit(f"{board_file}: no esp32 variant")
     variant = found.group(1).upper()

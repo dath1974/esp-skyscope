@@ -107,6 +107,9 @@ void Skyscope::probe_touch_start_(const touch::Script &s) {
 }
 
 void Skyscope::describe_ui_(JsonObject out) {
+  // Laid out first: a list filled in this very pass (the places Locate found) has no positions of its own until LVGL
+  // draws it, and a test's tap would go where they are not.
+  lv_obj_update_layout(lv_screen_active());
   out["width"] = width_;  // the map's part of the glass
   out["height"] = height_;
   out["screen_width"] = screen_width_;  // the whole glass, with the calendar beside the map

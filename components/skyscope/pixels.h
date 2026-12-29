@@ -172,4 +172,16 @@ inline void lay(uint16_t *frame, int width, int height, int ox, int oy, double s
     }
   }
 }
+
+// A picture `fw` by `fh` laid in the middle of another size, `tw` by `th`, the ground where it does not reach: the map
+// as it was, while the frame for a new size of its part of the glass is drawn.
+inline void recenter(const uint16_t *from, int fw, int fh, uint16_t *to, int tw, int th, uint16_t ground) {
+  std::fill(to, to + (size_t) tw * th, ground);
+  const int w = std::min(fw, tw), h = std::min(fh, th);
+  const int fx = (fw - w) / 2, fy = (fh - h) / 2, tx = (tw - w) / 2, ty = (th - h) / 2;
+  for (int y = 0; y < h; ++y) {
+    const uint16_t *row = from + (size_t) (fy + y) * fw + fx;
+    std::copy(row, row + w, to + (size_t) (ty + y) * tw + tx);
+  }
+}
 }  // namespace sky::pixels

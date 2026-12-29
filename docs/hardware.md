@@ -124,8 +124,9 @@ gives up on it; the web page's **Map card** says why a card was not taken.
 
 ## Adding a board
 
-A board needs an ESP32-S3 or ESP32-P4 with PSRAM (the map takes up to five frames of the Skyscope, and the tile cache
-3 MB or more) and a display LVGL can drive. Adding one is a new file in `boards/` with its display, touch, fonts and the
-`skyscope:` block's `dpi`, and the board in the build matrix of `.github/workflows/tests.yml` (a test checks it is
-there). A release builds every file in `boards/` by itself. A new board needs plenty of testing, and the project's aim
-is a physically small screen.
+A board needs an ESP32-S3 or ESP32-P4 with PSRAM (the map takes up to five frames of the Skyscope,
+and the tile cache 3 MB or more) and a display LVGL can drive. Adding one is a new file in `boards/`
+with its chip, display, touch and sizes (it includes `common/glass.yaml` for LVGL and the fonts, and
+a Waveshare P4 board `common/p4.yaml`), and the board in the build matrix of
+`.github/workflows/tests.yml` (a test checks it is there). A release builds every file in `boards/`
+by itself. A new board needs plenty of testing, and the project's aim is a physically small screen.

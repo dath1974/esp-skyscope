@@ -164,15 +164,28 @@ void Skyscope::refresh_trip_() {
   // Not over an aircraft card or the menu, which have the same place.
   const bool shown = box && !menu_ && lv_obj_has_flag(card_, LV_OBJ_FLAG_HIDDEN);
   if (shown) {
+    // As wide as its longest line, where the glass has the room; a line wider still is broken between what was meant
+    // and what happened. In steps, or the box would change its width with every digit.
+    const int most = glass::page_width(ui::shape, ui::px(8)), step = ui::mm(3);
+    const int edges = 2 * (ui::mm(1.2f) + std::max(1, ui::px(1))) + 1;
+    int need = ui::text_width(l.title, ui::fonts.title);
+    for (std::string *line : {&l.out, &l.in}) {
+      if (ui::text_width(*line, ui::fonts.label) + edges > most) *line = trip::folded(*line);
+      need = std::max(need, ui::text_width(*line, ui::fonts.label));
+    }
+    const int wide = std::min(most, std::max(ui::mm(60), (need + edges + step - 1) / step * step));
+    if (lv_obj_get_style_width(trip_box_, LV_PART_MAIN) != wide) lv_obj_set_width(trip_box_, wide);
     set_label(trip_title_, l.title);
     set_label(trip_out_, l.out);
     set_label(trip_in_, l.in);
   }
   set_hidden(trip_box_, !shown);
-  trip_box_height_ = 0;
+  trip_box_top_ = 0;
   if (shown) {
     lv_obj_update_layout(trip_box_);
-    trip_box_height_ = lv_obj_get_height(trip_box_);
+    place_over_credit_(trip_box_);
+    lv_obj_update_layout(trip_box_);
+    trip_box_top_ = height_ - lv_obj_get_y(trip_box_);
   }
   refresh_follow_keys_();
 }
@@ -227,7 +240,7 @@ void Skyscope::build_trip_box_(lv_obj_t *screen) {
   lv_obj_set_height(trip_box_, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(trip_box_, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(trip_box_, ui::px(2), 0);
-  ui::hug_edge(trip_box_, LV_ALIGN_BOTTOM_MID, 0, -ui::px(8));
+  keep_over_credit_(trip_box_);
   lv_obj_set_style_bg_opa(trip_box_, (lv_opa_t) 244, 0);
   lv_obj_set_style_pad_all(trip_box_, ui::mm(1.2f), 0);
   trip_title_ = text(trip_box_, ui::fonts.title, colors::INK, "");

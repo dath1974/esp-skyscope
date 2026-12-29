@@ -124,16 +124,18 @@ void Skyscope::begin_preview_() {
 
 bool Skyscope::freeze_() {
   const size_t bytes = (size_t) width_ * height_ * 2;
-  if (!frozen_) frozen_ = static_cast<uint16_t *>(heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  if (!frozen_) frozen_ = static_cast<uint16_t *>(heap_caps_malloc(frame_bytes_, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (!frozen_) {
     ESP_LOGW(TAG, "No PSRAM for the picture");
     return false;
   }
-  // The map and its aircraft as the glass shows them, without what lies over them (the status line, the credits, a
-  // aircraft's card, the brightness level, the bar), which stays where it is as the picture moves.
-  lv_obj_t *over[] = {status_, credit_, card_, level_, preview_bar_};
-  bool shown[5];
-  for (size_t i = 0; i < 5; ++i) {
+  // The map and its aircraft as the glass shows them, without what lies over them (the status line, the credits, an
+  // aircraft's card, a flight's times, an alert, the keys, the brightness level, the bar), which stays where it is as
+  // the picture moves.
+  lv_obj_t *over[] = {status_, credit_, card_, trip_box_, alert_, follow_keys_, level_, preview_bar_};
+  constexpr size_t OVER = sizeof(over) / sizeof(over[0]);
+  bool shown[OVER];
+  for (size_t i = 0; i < OVER; ++i) {
     shown[i] = over[i] && !lv_obj_has_flag(over[i], LV_OBJ_FLAG_HIDDEN);
     if (shown[i]) lv_obj_add_flag(over[i], LV_OBJ_FLAG_HIDDEN);
   }
@@ -141,7 +143,7 @@ bool Skyscope::freeze_() {
   const bool taken =
       lv_draw_buf_init(&buf, width_, height_, LV_COLOR_FORMAT_RGB565, width_ * 2, frozen_, bytes) == LV_RESULT_OK &&
       lv_snapshot_take_to_draw_buf(glass_root_, LV_COLOR_FORMAT_RGB565, &buf) == LV_RESULT_OK;
-  for (size_t i = 0; i < 5; ++i)
+  for (size_t i = 0; i < OVER; ++i)
     if (shown[i]) lv_obj_remove_flag(over[i], LV_OBJ_FLAG_HIDDEN);
   // Without it, the map alone.
   if (!taken) std::memcpy(frozen_, canvas_buffer_, bytes);

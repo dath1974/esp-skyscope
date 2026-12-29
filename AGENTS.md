@@ -9,7 +9,9 @@ are the user guide; read them for what the Skyscope does and how it is set up.
 - `skyscope.yaml`: the device config (version, update server, packages); `home-assistant.yaml`, its package of
   ESPHome's API and the entities Home Assistant sees. `boards/`: one file per board, chosen by the `board`
   substitution (`make firmware BOARD=<name>`, `make firmware-all`); each builds in `.esphome/build/skyscope-<board>`,
-  and a release publishes each board's firmware with its own manifest (`<board>/manifest.json`).
+  and a release publishes each board's firmware with its own manifest (`<board>/manifest.json`). `boards/common/`: what
+  boards share, which their files include (`glass.yaml`: LVGL and the fonts, every board; `p4.yaml`: the P4 boards).
+  Change a shared part there, and compare `esphome -s board <name> config skyscope.yaml` before and after.
 - `components/rgb_panel/`: the LCD 2.8B's display driver (an RGB panel fed from a frame in PSRAM), the project's own.
 - `components/skyscope/`: the firmware. `skyscope.h` explains the two threads; start there.
   - Plain C++ with no ESPHome or ESP-IDF includes, so the host tests can build them: `geo.h`, `glass.h`,
@@ -28,7 +30,8 @@ are the user guide; read them for what the Skyscope does and how it is set up.
   `mock_radio.py` (made-up aircraft as a radio hears them, for the screenshots).
 - `tools/`: `release_site.py` (the release manifest), `markers.cpp` (the aircraft sheet), `emblem.cpp` (the emblem's
   sheet and `docs/emblem.svg`), `screenshots.py` (`docs/screens.md`'s pictures, from a real Skyscope), `wake_table.py`
-  (`wake.h`, each type's wake category from the FAA's list).
+  (`wake.h`, each type's wake category from the FAA's list), `rehearsal.py` (a flight from a made-up calendar on a real
+  Skyscope, scene by scene, to work on how it looks).
 
 ## Build and test
 

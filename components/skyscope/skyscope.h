@@ -531,6 +531,7 @@ class Skyscope : public Component,
     int view = 0;        // 0 a day, 1 a week, 2 a month
     int64_t day = 0;     // the day shown, or one of the week or month shown (days from 1970); 0 for today
     int64_t grid_first = 0;  // the month's first day on its grid, for a tap on a day
+    uint32_t card = 0, ink = 0;  // the colors its keys were made in
     std::string drawn;   // what it was last drawn for: drawn again only when that changes
   };
   CalendarView cal_page_, cal_panel_;
@@ -599,6 +600,9 @@ class Skyscope : public Component,
                                          const std::string &body);
   __attribute__((noinline)) void log_reply_(AsyncWebServerRequest *request);
   __attribute__((noinline)) void metrics_reply_(AsyncWebServerRequest *request);
+#ifdef SKYSCOPE_TEST_API
+  __attribute__((noinline)) void test_trip_(AsyncWebServerRequest *request, JsonObjectConst in);
+#endif
   // The map card's state for the API (web.cpp), from a copy of Shared::Card.
   void card_json_(JsonObject out, const Shared::Card &c) const;
   // The calendar's flights for /api/status (calendar.h), under lock_: never its address.
@@ -715,16 +719,30 @@ class Skyscope : public Component,
   void refresh_trip_();  // the box's words, and the box and key shown as they should be
   void place_follow_keys_(int bottom);  // the keys' foot `bottom` up from the glass's
   void build_trip_box_(lv_obj_t *screen);
-  int trip_box_height_{0}, follow_keys_bottom_{-1};
+  int trip_box_top_{0}, follow_keys_bottom_{-1};  // up from the foot of the glass; the box's 0 while it is not there
+  // A box centered along the bottom (an aircraft card, the flight's times), kept above the map's credits, which their
+  // terms ask to be read: placed again whenever either changes its size.
+  void keep_over_credit_(lv_obj_t *box);
+  void place_over_credit_(lv_obj_t *box);
   bool trip_key_shown_{false};
   lv_obj_t *trip_box_{nullptr}, *trip_title_{nullptr}, *trip_out_{nullptr}, *trip_in_{nullptr}, *trip_key_{nullptr};
   lv_point_precise_t trip_hands_[3]{};
   void draw_trip_symbol_(lv_obj_t *key, int side);
   // On a big glass with the calendar beside it (calpage.cpp), the map and everything on it lie in glass_root_, the
-  // map's part of the screen (width_ by height_ from its top left); else glass_root_ is the screen. The screen's own
+  // map's part of the screen (width_ by height_ from its top left); on a smaller one glass_root_ is the screen. Its own
   // size, after its turn.
   lv_obj_t *glass_root_{nullptr};
   int screen_width_{0}, screen_height_{0};
+  size_t frame_bytes_{0};  // a frame of the whole screen, the room every frame of the map has
+  // The map's part of the screen, by whether the calendar is beside it, and everything on it that has a size of its
+  // own.
+  void size_map_(bool calendar_beside);
+  void fit_map_();
+  // The calendar put beside the map or taken away as the setting says, with no restart: once nothing else is open.
+  bool calendar_panel_tick_();  // true when the map was laid out anew
+  bool map_alone_() const;
+  void show_calendar_beside_();  // a tap on the status line of a big glass
+  CalendarPanel panel_shown_{PANEL_OFF}, panel_last_{PANEL_WEEK};  // the setting as shown, and the last view it had
   ESPPreferenceObject pref_;
   uint32_t save_at_{0};
   bool save_pending_{false};

@@ -473,6 +473,18 @@ static void test_settings() {
       change["calendar_airline"] = bad;
       CHECK(!apply(change.as<JsonObjectConst>(), c, error) && error == "calendar_airline");
     }
+    // The calendar beside the map on a big glass: off until chosen, each view by its name.
+    CHECK(Settings{}.calendar_panel == PANEL_OFF);
+    change.clear();
+    for (const char *good : {"day", "week", "month", "off"}) {
+      change["calendar_panel"] = good;
+      JsonDocument out;
+      CHECK(apply(change.as<JsonObjectConst>(), c, error));
+      to_json(c, out.to<JsonObject>());
+      CHECK(out["calendar_panel"] == good);
+    }
+    change["calendar_panel"] = "year";
+    CHECK(!apply(change.as<JsonObjectConst>(), c, error) && error == "calendar_panel" && c.calendar_panel == PANEL_OFF);
   }
   // A receiver's address: http or https, not too long; empty is none.
   {
@@ -1651,7 +1663,9 @@ static void test_trip() {
   plane.altitude = 1500;
   f.seen(plane, at(22));
   update(t, f, route, at(22), unix_at(22));
-  CHECK(t.off == unix_at(22) && !t.off_found && t.eta && !t.first_eta);  // too slow yet for a first ETA
+  CHECK(t.off == unix_at(22) && !t.off_found && !t.first_eta);  // too slow yet for a first ETA
+  CHECK(t.eta == unix_at(22 + 255));  // as late as it left, until then
+  CHECK(lines(t, unix_at(22), utc).in == "Arrival: planned 18:20  \xC2\xB7  ETA 18:37, 17 min late");
   // At cruise, halfway: an ETA from the distance left and the speed, the approach's allowance on top.
   plane.speed = 480;
   plane.altitude = 37000;
@@ -1709,7 +1723,7 @@ static void test_trip() {
     CHECK(h.end == FLYING);
     update(h, g, route, at(0) + follow::GIVE_UP_MS, unix_at(0) + follow::GIVE_UP_MS / 1000);
     CHECK(h.end == LOST && h.on == unix_at(0));
-    CHECK(lines(h, unix_at(800), utc).in.find("lost, last heard " + calendar::when(unix_at(0), unix_at(800), utc)) != std::string::npos);
+    CHECK(lines(h, unix_at(800), utc).in.find("lost, last heard 14:00") != std::string::npos);
     // Stopped by hand instead.
     Trip s = begin("N12345");
     stop(s, unix_at(9));
@@ -1722,6 +1736,97 @@ static void test_trip() {
   CHECK(against(unix_at(0), unix_at(5)) == "5 min early");
   CHECK(against(unix_at(2), unix_at(0)) == "on time");
   CHECK(against(unix_at(125), unix_at(0)) == "2 h 5 min late");
+  // Counted as the clock's minutes are: 02:46:10 for 02:49:50 reads as 3 minutes, not 4.
+  CHECK(against(unix_at(46) + 10, unix_at(49) + 50) == "3 min early");
+  CHECK(against(unix_at(49) + 1, unix_at(46) + 59) == "3 min late");
+  CHECK(against(unix_at(48) + 59, unix_at(46)) == "on time");
+
+  // While it climbs no ETA is worked out from its speed: none without a plan, and once it levels off, one.
+  {
+    Trip c = begin("UA1234");
+    Follower g;
+    sky::feed::Flight p = plane;
+    p.on_ground = true;
+    p.lat = route.from_lat;
+    p.lon = route.from_lon;
+    g.seen(p, at(0));
+    update(c, g, route, at(0), unix_at(0));
+    p.on_ground = false;
+    p.has_climb = true;
+    p.climb = 2000;
+    p.speed = 330;
+    p.altitude = 20000;
+    g.seen(p, at(12));
+    update(c, g, route, at(12), unix_at(12));
+    CHECK(c.off == unix_at(12) && !c.eta && !c.first_eta);
+    CHECK(lines(c, unix_at(12), utc).in == "Arrival: no ETA yet");
+    p.climb = 100;
+    p.altitude = 5000;  // held low on its way out: not yet
+    g.seen(p, at(16));
+    update(c, g, route, at(16), unix_at(16));
+    CHECK(!c.eta);
+    p.altitude = 35000;
+    p.speed = 460;
+    g.seen(p, at(20));
+    update(c, g, route, at(20), unix_at(20));
+    CHECK(c.eta && c.first_eta == c.eta);
+    p.climb = 1500;  // a step up later on leaves it be
+    g.seen(p, at(100));
+    update(c, g, route, at(100), unix_at(100));
+    CHECK(c.eta > c.first_eta);
+    // Low and slow all the way: after ten minutes. Climbing for ever: after thirty.
+    Trip low = begin("N1");
+    low.off = unix_at(0);
+    p.climb = 0;
+    p.altitude = 3000;
+    CHECK(!climbed_away(low, p, unix_at(9)) && climbed_away(low, p, unix_at(10)));
+    p.climb = 800;
+    CHECK(!climbed_away(low, p, unix_at(29)) && climbed_away(low, p, unix_at(30)));
+  }
+  // Due and not off: how late by now. The day is said once on a line, and a line folds at its dot.
+  {
+    Trip d = begin("UA1", unix_at(0), unix_at(120));
+    CHECK(lines(d, unix_at(2), utc).out == "Departure: planned 14:00  \xC2\xB7  not off yet");
+    CHECK(lines(d, unix_at(12), utc).out == "Departure: planned 14:00  \xC2\xB7  not off yet, 12 min late");
+    d.off = unix_at(1);
+    CHECK(lines(d, unix_at(24 * 60), utc).out == "Departure: planned Dec 1 14:00  \xC2\xB7  off 14:01, on time");
+    d.planned_out = unix_at(-15 * 60);  // the day before
+    CHECK(lines(d, unix_at(24 * 60), utc).out.find("off Dec 1 14:01") != std::string::npos);
+    CHECK(folded("Departure: planned 14:00  \xC2\xB7  off 14:01") == "Departure: planned 14:00\noff 14:01");
+    CHECK(folded("Arrival: no ETA yet") == "Arrival: no ETA yet");
+  }
+  // The calendar's event being followed: of one each day, only the day's that was begun, moved a little or not.
+  {
+    calendar::Entry en;
+    calendar::copy_cut(en.flight, sizeof en.flight, "UA1");
+    en.start = unix_at(0);
+    en.end = unix_at(120);
+    CHECK(calendar::followed(en, "UA1", unix_at(0), unix_at(0)) && calendar::followed(en, "UA1", unix_at(40), 0));
+    CHECK(!calendar::followed(en, "UA1", unix_at(24 * 60), unix_at(0)) && !calendar::followed(en, "", 0, unix_at(0)));
+    CHECK(!calendar::followed(en, "UA2", unix_at(0), unix_at(0)));
+    // By hand: the one about now.
+    CHECK(calendar::followed(en, "UA1", 0, unix_at(-60)) && !calendar::followed(en, "UA1", 0, unix_at(-24 * 60)));
+    CHECK(!calendar::followed(calendar::Entry{}, "", 0, 0));
+  }
+  // The map as it was, in the middle of a larger or a smaller part of the glass.
+  {
+    const uint16_t old[6] = {1, 2, 3, 4, 5, 6};  // 3 by 2
+    uint16_t wide[10], small[1], tall[12];
+    pixels::recenter(old, 3, 2, wide, 5, 2, 9);
+    CHECK((std::vector<uint16_t>(wide, wide + 10) == std::vector<uint16_t>{9, 1, 2, 3, 9, 9, 4, 5, 6, 9}));
+    pixels::recenter(old, 3, 2, small, 1, 1, 9);
+    CHECK(small[0] == 2);
+    pixels::recenter(old, 3, 2, tall, 3, 4, 9);
+    CHECK((std::vector<uint16_t>(tall, tall + 12) == std::vector<uint16_t>{9, 9, 9, 1, 2, 3, 4, 5, 6, 9, 9, 9}));
+  }
+  // A box over the credits: clear of them on a rectangle, and on round glass where its own width puts it higher.
+  {
+    const glass::Shape flat{800, 600, false}, round{720, 720, true};
+    CHECK(glass::foot_above(flat, 400, 8, 300, 20, 4, 4) == 28);
+    CHECK(glass::foot_above(flat, 400, 40, 300, 20, 4, 4) == 40);
+    CHECK(glass::foot_above(round, 500, 8, 300, 20, 4, 4) == glass::edge_inset(round, 500) + 8);
+    CHECK(glass::foot_above(round, 300, 8, 300, 20, 4, 4) == glass::edge_inset(round, 300) + 28);
+  }
   // An ETA right over the airport is now.
   CHECK(eta(41.98, -87.90, 300, 41.98, -87.90, 1000) == 1000);
 
@@ -2044,6 +2149,301 @@ static void test_calendar() {
     // Late in the evening, UTC is already tomorrow; the Skyscope's clock is not.
     CHECK(when(noon_pacific + 11 * 3600, noon_pacific, pacific) == "23:00");
   }
+}
+
+// The calendar read as people's calendars really are (calendar.h Reader): the edges of what is kept, repeating events
+// with some left out or moved, days all day and across the change to summer time, and calendars cut short or broken.
+static void test_calendar_edges() {
+  using namespace calendar;
+  schedule::Zone pacific;
+  schedule::parse("PST8PDT,M3.2.0,M11.1.0", pacific);
+  const int64_t now = days_from_civil(2027, 3, 3) * 86400 + 20 * 3600;  // Wednesday 3 March 2027, 12:00 in California
+  const std::string zone =
+      "BEGIN:VTIMEZONE\nTZID:LA\n"
+      "BEGIN:DAYLIGHT\nTZOFFSETFROM:-0800\nTZOFFSETTO:-0700\nDTSTART:20070311T020000\n"
+      "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU\nEND:DAYLIGHT\n"
+      "BEGIN:STANDARD\nTZOFFSETFROM:-0700\nTZOFFSETTO:-0800\nDTSTART:20071104T020000\n"
+      "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\nEND:STANDARD\nEND:VTIMEZONE\n";
+  auto event = [](const std::string &lines) { return "BEGIN:VEVENT\n" + lines + "END:VEVENT\n"; };
+  auto stamp = [](int64_t unix) {
+    const int64_t day = floor_div(unix, 86400);
+    const int second = (int) (unix - day * 86400);
+    int y, m, d;
+    civil_from_days(day, y, m, d);
+    char text[48];
+    std::snprintf(text, sizeof(text), "%04d%02d%02dT%02d%02d%02dZ", y, m, d, second / 3600, second / 60 % 60,
+                  second % 60);
+    return std::string(text);
+  };
+  auto read = [&](const std::string &events, const std::string &airline = "", size_t piece = 4096) {
+    Reader r(now, pacific, airline, true);
+    const std::string text = "BEGIN:VCALENDAR\n" + zone + events + "END:VCALENDAR\n";
+    for (size_t at = 0; at < text.size(); at += piece) r.feed(text.data() + at, std::min(piece, text.size() - at));
+    std::vector<Leg> legs = r.finish();
+    return std::make_pair(std::move(legs), r.entries());
+  };
+  // The view's entries in words, each on the day it begins: "Mar 1 09:00-09:15 Standup".
+  auto words = [&](const std::string &events) {
+    std::string out;
+    for (const Entry &en : read(events).second) {
+      const int64_t day = day_of(en.start, pacific);
+      out += (out.empty() ? "" : " | ") + short_date(day) + " " + span_on(en, day, pacific) + " " + en.title;
+    }
+    return out;
+  };
+
+  // The same however it comes: the pieces of a slow connection, a character of two bytes cut by a fold and by a piece.
+  {
+    const std::string folded = event("DTSTART:20270303T220000Z\nDTEND:20270304T000000Z\n"
+                                     "SUMMARY:Caf\xC3\n \xA9 then UA 12\n 34\\, home\\; late\\nrow 5\n");
+    for (size_t piece : {(size_t) 1, (size_t) 5, (size_t) 4096}) {
+      const auto [legs, entries] = read(folded, "", piece);
+      CHECK(legs.size() == 1 && legs[0].flight == "UA1234");
+      CHECK(entries.size() == 1 && std::string(entries[0].title) == "Caf\xC3\xA9 then UA 1234, home; late row 5");
+    }
+  }
+  // A line far too long is cut, and the lines after it are read as ever.
+  CHECK(words(event("DESCRIPTION:" + std::string(20000, 'x') + "\nSUMMARY:Lunch\nDTSTART:20270303T200000Z\n")) ==
+        "Mar 3 12:00 Lunch");
+
+  // The flights kept: landed up to KEPT_BEFORE_S ago, leaving within KEPT_AHEAD_S, to the second.
+  {
+    auto flight = [&](int64_t leaves, int64_t lands) {
+      return read(event("SUMMARY:UA 1\nDTSTART:" + stamp(leaves) + "\nDTEND:" + stamp(lands) + "\n")).first.size();
+    };
+    const int64_t before = now - KEPT_BEFORE_S, ahead = now + KEPT_AHEAD_S;
+    CHECK(flight(before - 3600, before) == 1 && flight(before - 3600, before - 1) == 0);
+    CHECK(flight(ahead, ahead + 3600) == 1 && flight(ahead + 1, ahead + 3600) == 0);
+  }
+  // The view's events, the same way.
+  {
+    auto shown = [&](int64_t at) { return read(event("SUMMARY:x\nDTSTART:" + stamp(at) + "\n")).second.size(); };
+    CHECK(shown(now - SHOWN_BEFORE_S) == 1 && shown(now - SHOWN_BEFORE_S - 1) == 0);
+    CHECK(shown(now + SHOWN_AHEAD_S) == 1 && shown(now + SHOWN_AHEAD_S + 1) == 0);
+  }
+  // Where a flight is named: brackets in the description before the title's own number, else the title, else the place;
+  // a number in the description alone is none. The person's airline goes with a number alone.
+  {
+    auto flight = [&](const std::string &lines, const std::string &airline = "") {
+      const std::vector<Leg> legs = read(event("DTSTART:20270303T220000Z\n" + lines), airline).first;
+      return legs.empty() ? std::string() : legs[0].flight + (legs[0].known ? "" : "?");
+    };
+    CHECK(flight("SUMMARY:UA 5123 SFO-BOI\nDESCRIPTION:Flown as [SKW5123]\n") == "SKW5123");
+    CHECK(flight("SUMMARY:Work\nLOCATION:DL 123\n") == "DL123");
+    CHECK(flight("SUMMARY:UA 1\nLOCATION:DL 123\n") == "UA1");
+    CHECK(flight("SUMMARY:Work\nDESCRIPTION:DL 123\n").empty());
+    CHECK(flight("SUMMARY:Flight: 2183 PHX-BOI\n", "AA") == "AA2183" &&
+          flight("SUMMARY:Flight: 2183 PHX-BOI\n") == "2183?");
+  }
+  // The same flight in the calendar twice (sent by the airline and by a friend) is one leg.
+  CHECK(read(event("UID:a\nSUMMARY:UA 1\nDTSTART:20270303T220000Z\n") +
+             event("UID:b\nSUMMARY:UA1 home\nDTSTART:20270303T220000Z\n")).first.size() == 1);
+  // An end before its start: a leg takes the usual time, an event none.
+  {
+    const auto [legs, entries] = read(event("SUMMARY:UA 1\nDTSTART:20270303T220000Z\nDTEND:20270303T210000Z\n"));
+    CHECK(legs.size() == 1 && legs[0].arrives == legs[0].departs + DEFAULT_LEG_S);
+    CHECK(entries.size() == 1 && entries[0].end == entries[0].start);
+  }
+
+  // Repeating over the change to summer time (14 March): the same time on the clock, an hour sooner in UTC.
+  {
+    const std::string daily = event("UID:a\nSUMMARY:Run\nDTSTART;TZID=LA:20270313T090000\n"
+                                    "DTEND;TZID=LA:20270313T100000\nRRULE:FREQ=DAILY;COUNT=2\n");
+    CHECK(words(daily) == "Mar 13 09:00-10:00 Run | Mar 14 09:00-10:00 Run");
+    const Entries e = read(daily).second;
+    CHECK(e.size() == 2 && e[1].start - e[0].start == 23 * 3600);
+  }
+  // Left out: with the time in UTC while the series is in a zone, several on a line, and a day of one all day.
+  CHECK(words(event("UID:a\nSUMMARY:M\nDTSTART;TZID=LA:20270301T090000\nRRULE:FREQ=DAILY;COUNT=5\n"
+                    "EXDATE:20270302T170000Z\nEXDATE;TZID=LA:20270303T090000,20270304T090000\n")) ==
+        "Mar 1 09:00 M | Mar 5 09:00 M");
+  CHECK(words(event("UID:a\nSUMMARY:Bins\nDTSTART;VALUE=DATE:20270301\nDTEND;VALUE=DATE:20270302\n"
+                    "RRULE:FREQ=WEEKLY;COUNT=3\nEXDATE;VALUE=DATE:20270308\n")) ==
+        "Mar 1 All day Bins | Mar 15 All day Bins");
+  // One moved, written before its series, and another series at the same time left alone.
+  CHECK(words(event("UID:a\nSUMMARY:Moved\nRECURRENCE-ID;VALUE=DATE:20270308\nDTSTART;VALUE=DATE:20270309\n") +
+              event("UID:a\nSUMMARY:Bins\nDTSTART;VALUE=DATE:20270301\nRRULE:FREQ=WEEKLY;COUNT=2\n") +
+              event("UID:b\nSUMMARY:Rent\nDTSTART;VALUE=DATE:20270301\nRRULE:FREQ=WEEKLY;COUNT=2\n")) ==
+        "Mar 1 All day Bins | Mar 1 All day Rent | Mar 8 All day Rent | Mar 9 All day Moved");
+  // Every other week, Sunday and Monday: which Monday goes with a Sunday is WKST's to say (RFC 5545), Monday unsaid.
+  {
+    const std::string fortnight =
+        "UID:a\nSUMMARY:M\nDTSTART;TZID=LA:20270228T090000\nRRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=3;BYDAY=SU,MO";
+    CHECK(words(event(fortnight + ";WKST=SU\n")) == "Feb 28 09:00 M | Mar 1 09:00 M | Mar 14 09:00 M");
+    CHECK(words(event(fortnight + "\n")) == "Feb 28 09:00 M | Mar 8 09:00 M | Mar 14 09:00 M");
+  }
+  // A series years old still has its days about now: a daily event is past 400 times in 13 months, a weekly in 8 years.
+  {
+    const std::string daily = "UID:a\nSUMMARY:D\nDTSTART;TZID=LA:20150101T090000\nRRULE:FREQ=DAILY";
+    const Entries e = read(event(daily + "\n")).second;
+    CHECK(e.size() == 98 && day_of(e.front().start, pacific) == days_from_civil(2027, 1, 28) &&
+          day_of(e.back().start, pacific) == days_from_civil(2027, 5, 5));
+    CHECK(read(event("SUMMARY:W\nDTSTART;TZID=LA:20160104T090000\nRRULE:FREQ=WEEKLY\n")).second.size() == 14);
+    // Its COUNT is counted from the first all the same: the 4445th is 3 March 2027, and the last.
+    const Entries counted = read(event(daily + ";COUNT=4445\n")).second;
+    CHECK(counted.size() == 35 && day_of(counted.back().start, pacific) == days_from_civil(2027, 3, 3));
+    CHECK(read(event(daily + ";COUNT=4000\n")).second.empty());
+  }
+  // The days passed over at once leave the same ones as going through them all.
+  for (const char *rule : {"FREQ=DAILY;INTERVAL=3", "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH", "FREQ=MONTHLY;INTERVAL=5",
+                           "FREQ=MONTHLY;BYDAY=-1FR", "FREQ=MONTHLY;BYMONTHDAY=31", "FREQ=YEARLY;INTERVAL=2",
+                           "FREQ=DAILY;BYMONTH=3"}) {
+    auto same = [](int64_t wall) { return wall; };
+    const int64_t first = days_from_civil(2015, 1, 8) * 86400 + 9 * 3600;
+    const int64_t from = now - 40 * 86400, to = now + 900 * 86400;
+    std::vector<int64_t> all = occurrences(read_repeat(rule), first, to, 100000, same);
+    all.erase(all.begin(), std::lower_bound(all.begin(), all.end(), from));
+    CHECK(!all.empty() && occurrences(read_repeat(rule), first, to, 100000, same, from) == all);
+  }
+  // Many times left out, on lines of their own as Google writes them: every one of them, the old ones forgotten.
+  {
+    std::string lines = "UID:a\nSUMMARY:M\nDTSTART;TZID=LA:20260101T090000\nRRULE:FREQ=DAILY;UNTIL=20270320T235959Z\n";
+    for (int64_t d = days_from_civil(2026, 2, 1); d < days_from_civil(2027, 3, 19); ++d)
+      lines += "EXDATE:" + stamp(d * 86400 + (d < days_from_civil(2026, 3, 8) || (d >= days_from_civil(2026, 11, 1) &&
+                                              d < days_from_civil(2027, 3, 14)) ? 17 : 16) * 3600) + "\n";
+    CHECK(words(event(lines)) == "Mar 19 09:00 M | Mar 20 09:00 M");
+  }
+  // One moved, its own time written in UTC or in another zone than its series: not shown at both.
+  for (const char *when : {"RECURRENCE-ID:20270308T170000Z", "RECURRENCE-ID;TZID=LA:20270308T090000",
+                           "RECURRENCE-ID:20270308T090000", "RECURRENCE-ID;VALUE=DATE:20270308"})
+    CHECK(words(event("UID:a\nSUMMARY:M\nDTSTART;TZID=LA:20270301T090000\nRRULE:FREQ=WEEKLY;COUNT=2\n") +
+                event("UID:a\nSUMMARY:Moved\n" + std::string(when) + "\nDTSTART;TZID=LA:20270308T110000\n")) ==
+          "Mar 1 09:00 M | Mar 8 11:00 Moved");
+  // The last weekday of the month, the first and last Mondays, and Friday the 13th.
+  CHECK(words(event("SUMMARY:Pay\nDTSTART;TZID=LA:20270129T090000\n"
+                    "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1\n")) ==
+        "Jan 29 09:00 Pay | Feb 26 09:00 Pay | Mar 31 09:00 Pay | Apr 30 09:00 Pay");
+  CHECK(words(event("SUMMARY:M\nDTSTART;TZID=LA:20270301T090000\n"
+                    "RRULE:FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1,-1;COUNT=3\n")) ==
+        "Mar 1 09:00 M | Mar 29 09:00 M | Apr 5 09:00 M");
+  {
+    const std::vector<int64_t> on = occurrences(read_repeat("FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13;COUNT=2"),
+                                                days_from_civil(2026, 11, 13) * 86400, now + 900 * 86400, 100,
+                                                [](int64_t wall) { return wall; });
+    CHECK(on.size() == 2 && on[1] == days_from_civil(2027, 8, 13) * 86400);
+  }
+  // A flight that repeats: followed each day it falls, landing on its far end's clock (15:00 to 21:00 two hours east is
+  // four hours), but not on a day left out, canceled or flown at another time.
+  {
+    const std::string chicago = "BEGIN:VTIMEZONE\nTZID:CHI\nBEGIN:STANDARD\nTZOFFSETFROM:-0600\nTZOFFSETTO:-0600\n"
+                                "DTSTART:20070101T000000\nEND:STANDARD\nEND:VTIMEZONE\n";
+    const std::string daily = "UID:f\nSUMMARY:UA 5 SFO-ORD\nDTSTART;TZID=LA:20270201T150000\n"
+                              "DTEND;TZID=CHI:20270201T210000\nRRULE:FREQ=DAILY\n";
+    auto legs_of = [&](const std::string &events) {
+      std::string out;
+      for (const Leg &l : read(chicago + events).first)
+        out += (out.empty() ? "" : " | ") + when(l.departs, now, pacific) + " " +
+               std::to_string((l.arrives - l.departs) / 60);
+      return out;
+    };
+    // Now is Wednesday noon: yesterday's landed 17 hours ago, today's is to come.
+    CHECK(legs_of(event(daily)) == "15:00 240 | Thu 15:00 240");
+    CHECK(legs_of(event(daily + "EXDATE;TZID=LA:20270303T150000\n")) == "Thu 15:00 240");
+    CHECK(legs_of(event(daily) + event("UID:f\nSUMMARY:UA 5\nSTATUS:CANCELLED\nRECURRENCE-ID:20270303T230000Z\n"
+                                       "DTSTART;TZID=LA:20270303T150000\n")) == "Thu 15:00 240");
+    CHECK(legs_of(event(daily) + event("UID:f\nSUMMARY:UA 5\nRECURRENCE-ID;TZID=LA:20270303T150000\n"
+                                       "DTSTART;TZID=LA:20270303T170000\nDURATION:PT4H\n")) ==
+          "17:00 240 | Thu 15:00 240");
+    CHECK(legs_of(event("SUMMARY:UA 5\nDTSTART;TZID=LA:20260201T150000\nRRULE:FREQ=DAILY;UNTIL=20260301\n")).empty());
+    const Entries e = read(chicago + event(daily)).second;
+    CHECK(!e.empty() && e[0].end - e[0].start == 4 * 3600);
+    // With no view asked for, the days left out are left out all the same.
+    Reader plain(now, pacific);
+    const std::string text = "BEGIN:VCALENDAR\n" + zone + chicago + event(daily) +
+                             event("UID:f\nSUMMARY:UA 5\nSTATUS:CANCELLED\nRECURRENCE-ID:20270303T230000Z\n"
+                                   "DTSTART;TZID=LA:20270303T150000\n") + "END:VCALENDAR\n";
+    plain.feed(text.data(), text.size());
+    CHECK(plain.finish().size() == 1);
+  }
+  // A birthday from long ago shows this year; a series that ended before the view began does not.
+  CHECK(words(event("SUMMARY:Birthday\nDTSTART;VALUE=DATE:19600305\nRRULE:FREQ=YEARLY\n")) == "Mar 5 All day Birthday");
+  CHECK(words(event("SUMMARY:Old\nDTSTART:20260105T170000Z\nRRULE:FREQ=WEEKLY;UNTIL=20260601T000000Z\n")).empty());
+  // The 29th of February: only in a year that has one.
+  {
+    const int64_t leap = days_from_civil(2024, 2, 29) * 86400, to = days_from_civil(2033, 1, 1) * 86400;
+    const std::vector<int64_t> on =
+        occurrences(read_repeat("FREQ=YEARLY"), leap, to, 100, [](int64_t wall) { return wall; });
+    CHECK(on.size() == 3 && on[1] == days_from_civil(2028, 2, 29) * 86400);
+  }
+
+  // An event with no title has words of its own, and one with no time is counted and not shown.
+  CHECK(words(event("DTSTART:20270303T170000Z\n")) == "Mar 3 09:00 (No title)");
+  CHECK(words(event("SUMMARY:Some day\n")).empty() && words(event("SUMMARY:Never\nDTSTART:tomorrow\n")).empty());
+  // On the same day: all day first, then by title.
+  CHECK(words(event("SUMMARY:b\nDTSTART:20270303T080000Z\n") + event("SUMMARY:a\nDTSTART:20270303T080000Z\n") +
+              event("SUMMARY:off\nDTSTART;VALUE=DATE:20270303\n")) ==
+        "Mar 3 All day off | Mar 3 00:00 a | Mar 3 00:00 b");
+
+  // More events than the view keeps: those about now, in order, some of the days before with them.
+  {
+    std::string many;
+    for (int i = -300; i < 400; ++i)
+      many += event("SUMMARY:e" + std::to_string(i) + "\nDTSTART:" + stamp(now + i * 3600) + "\n");
+    const Entries e = read(many).second;
+    CHECK(e.size() == MOST_ENTRIES);
+    CHECK(e.front().start == now - (int64_t) MOST_ENTRIES / 4 * 3600);
+    CHECK(std::is_sorted(e.begin(), e.end(), [](const Entry &a, const Entry &b) { return a.start < b.start; }));
+  }
+
+  // A reading cut short (the connection lost in an event): what came whole is kept, the event cut is not.
+  {
+    Reader r(now, pacific, "", true);
+    const std::string cut = "BEGIN:VCALENDAR\n" + event("SUMMARY:UA 1\nDTSTART:20270303T220000Z\n") +
+                            "BEGIN:VEVENT\nSUMMARY:UA 2\nDTSTART:20270303T230000Z\nDTE";
+    r.feed(cut.data(), cut.size());
+    CHECK(r.finish().size() == 1 && r.events() == 1 && r.entries().size() == 1);
+  }
+  // Ends with no beginning, one left out and lines that are none: the events after them are read.
+  CHECK(words("END:VALARM\nEND:VEVENT\nnonsense\n:\n;\n" +
+              event("SUMMARY:Tea\nDTSTART:20270303T230000Z\nBEGIN:VALARM\nTRIGGER:-PT5M\n") +
+              event("SUMMARY:Bed\nDTSTART:20270304T060000Z\n")) == "Mar 3 15:00 Tea | Mar 3 22:00 Bed");
+  // Nothing at all, and a calendar with nothing in it.
+  {
+    Reader none(now, pacific, "", true);
+    CHECK(none.finish().empty() && !none.calendar() && none.entries().empty());
+    const auto [legs, entries] = read("");
+    CHECK(legs.empty() && entries.empty());
+  }
+
+  // The view's days where the clock changes: 14 March has 23 hours, 7 November 25, and each its own events.
+  {
+    const int64_t spring = days_from_civil(2027, 3, 14), autumn = days_from_civil(2027, 11, 7);
+    CHECK(midnight(spring + 1, pacific) - midnight(spring, pacific) == 23 * 3600);
+    CHECK(midnight(autumn + 1, pacific) - midnight(autumn, pacific) == 25 * 3600);
+    Entries e(1);
+    e[0].start = midnight(spring + 1, pacific) - 1800;  // 23:30 to midnight
+    e[0].end = midnight(spring + 1, pacific);
+    CHECK(on_day(e, spring, pacific).size() == 1 && on_day(e, spring + 1, pacific).empty());
+    CHECK(span_on(e[0], spring, pacific) == "23:30-00:00");
+    // Over three days, the middle one is all day; of no length at midnight, on the day that begins.
+    e[0].end = e[0].start + 2 * 86400;
+    CHECK(on_day(e, spring + 1, pacific).size() == 1 && span_on(e[0], spring + 1, pacific) == "All day");
+    e[0].start = e[0].end = midnight(spring, pacific);
+    CHECK(on_day(e, spring, pacific).size() == 1 && on_day(e, spring - 1, pacific).empty());
+  }
+  // Weeks and months over the turn of a year.
+  {
+    const int64_t eve = days_from_civil(2026, 12, 31);
+    CHECK(week_title(eve) == "Dec 27 - Jan 2" && month_title(month_of(eve, 1)) == "January 2027");
+    CHECK(month_of(month_of(eve, 1), -1) == days_from_civil(2026, 12, 1));
+    CHECK(month_title(month_of(eve, 2)) == "February 2027");  // from the 31st, not on into March
+  }
+
+  // With no lead a flight is begun as it leaves, not a second before; one that cannot be followed is never next.
+  {
+    const Leg leg{"UA1", true, now + 600, now + 4200}, unknown{"XY1", false, now + 300, now + 900};
+    CHECK(next_step({leg}, leg.departs - 1, 0, "", "", 0, false).what == NOTHING);
+    CHECK(next_step({leg}, leg.departs, 0, "", "", 0, false).what == START);
+    CHECK(next_step({unknown}, now + 400, 0, "", "", 0, false).what == NOTHING && !next_leg({unknown}, now, 0));
+    // Moved later in the calendar once landed or stopped: a new time, so begun again.
+    Leg moved = leg;
+    moved.departs += 7200;
+    moved.arrives += 7200;
+    CHECK(next_step({moved}, moved.departs, 0, "", "UA1", leg.departs, false).what == START);
+    CHECK(next_step({}, now, 0, "", "", 0, false).what == NOTHING && !next_leg({}, now, 0));
+  }
+  CHECK(fetch_url("webcals://x/cal") == "https://x/cal" &&
+        fetch_url("http://192.168.1.5/a.ics") == "http://192.168.1.5/a.ics");
 }
 
 static void test_follow() {
@@ -2602,6 +3002,15 @@ static void test_menu() {
   st.custom_url = "https://t.example/{z}/{x}/{y}.png";
   st.map = IFR_HIGH;
   CHECK(menu::stepped(row("map"), st, 1) && st.map == CUSTOM);
+  // The calendar beside the map: a row only on a big glass.
+  {
+    const bool was = big_glass;
+    big_glass = false;
+    CHECK(!menu::applies(row("calendar_panel"), st));
+    big_glass = true;
+    CHECK(menu::applies(row("calendar_panel"), st) && menu::shown(row("calendar_panel"), st) == "Off");
+    big_glass = was;
+  }
   // Flags turn over.
   st.rings = true;
   CHECK(menu::stepped(row("rings"), st, 1) && !st.rings && menu::shown(row("rings"), st) == "Off");
@@ -2623,8 +3032,8 @@ static void test_menu() {
       }
       return std::string();
     };
-    CHECK(group_of("range_nm") == "Place" && group_of("sweep") == "Map" && group_of("radar_loop") == "Over the map");
-    CHECK(group_of("photos") == "Aircraft" && group_of("watch") == "Which aircraft");
+    CHECK(group_of("range_nm") == "Location" && group_of("sweep") == "Map" && group_of("radar_loop") == "Map Overlays");
+    CHECK(group_of("photos") == "Aircraft" && group_of("watch") == "Aircraft Filter");
     CHECK(group_of("follow_track_min") == "Follow an aircraft" && group_of("refresh_s") == "Source");
     CHECK(group_of("rotation") == "Screen" && group_of("password") == "Network");
     CHECK(group_of("sleep_refresh_s") == "Screen" && group_of("alert_awake") == "Screen");
@@ -4575,6 +4984,7 @@ int main(int argc, char **argv) {
   test_providers();
   test_follow();
   test_calendar();
+  test_calendar_edges();
   test_trip();
   test_calendar_view();
   test_climb_text();

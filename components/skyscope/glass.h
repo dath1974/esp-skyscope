@@ -34,6 +34,13 @@ inline int edge_inset(const Shape &g, int w) {
   return (int) std::ceil(r - std::sqrt(r * r - half * half));
 }
 
+// How far up from the bottom edge the foot of a box `w` wide, centered, must be to lie on the glass (`gap` from its
+// edge) and clear of what is under it along that edge: `under_w` wide, `under_h` tall and `under_gap` from the edge
+// itself.
+inline int foot_above(const Shape &g, int w, int gap, int under_w, int under_h, int under_gap, int between) {
+  return std::max(edge_inset(g, w) + gap, edge_inset(g, under_w) + under_gap + under_h + between);
+}
+
 // A page over the whole glass (the menu, the keyboard, the weather): its padding on each side, `pad` on a rectangle; on
 // a circle `pad` inside the largest square the circle holds, so its rows and keys are never cut off by the edge. With
 // `most`, its content is no wider than that, in the middle of a glass that has more room.

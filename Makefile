@@ -40,6 +40,8 @@
 #                         install that firmware
 #   make test-esp32-soak  memory over SOAK minutes [SOAK=30] [CHURN=0]
 #                         [ASLEEP=0: the screen off that long, then on]
+#   make rehearsal        a flight from a made-up calendar on the Skyscope's
+#                         glass, scene by scene, to look at and work on
 #   make test-esp32-public  the public services themselves, at a test place
 #   make screenshots      docs/screens.md's pictures, taken from the Skyscope
 #                         over the real maps with made-up aircraft [ONLY=a,b]
@@ -89,7 +91,7 @@ export MSG
 
 .PHONY: all firmware firmware-all firmware-flash firmware-esphome firmware-esphome-version \
 	test test-host test-python test-page test-markers emblem \
-	test-esp32 test-esp32-full test-esp32-mock test-esp32-soak test-esp32-public screenshots \
+	test-esp32 test-esp32-full test-esp32-mock test-esp32-soak test-esp32-public screenshots rehearsal \
 	release-version release-tag release factory-reset clean help
 
 all: firmware test $(if $(DEVICE),test-esp32)
@@ -174,6 +176,13 @@ emblem:
 	$${CXX:-c++} -std=c++20 -O2 tools/emblem.cpp -o tests/build/emblem
 	tests/build/emblem tests/build/emblem.png docs/emblem.svg \
 	  tests/build/emblem-page.svg
+
+# A flight from a made-up calendar, from its gate to its landing, on a real
+# Skyscope: type a scene (PLAY=gate,cruise plays those, a picture of each).
+rehearsal:
+	@test -n "$(DEVICE)" || \
+	  { echo "make rehearsal DEVICE=<the Skyscope's address> [PLAY=all]"; exit 2; }
+	tools/rehearsal.py $(DEVICE) --port $(PORT) $(if $(PLAY),--play $(PLAY))
 
 test-esp32:
 	@test -n "$(DEVICE)" || \

@@ -1,9 +1,11 @@
 // The calendar on the glass: the events the worker read from the calendar's address (calendar.h entries), a day's, a
 // week's or a month's at a time. A page of its own opens from the menu (Calendar) or a tap on the status line, where
 // the calendar's next flight shows; on a big glass (settings.h big_glass) it can stay beside the map instead
-// (calendar_panel), along the bottom standing up and down the right lying down. Flights are in the accent, the one
+// (calendar_panel), along the bottom standing up and down the right lying down, put there by a tap on the status
+// line and taken away by its Close. Flights are in the accent, the one
 // followed says so, and events over are dimmed. Keys step a day, a week or a month back and on; the title goes back
-// to today; a day of the month's grid opens that day.
+// to today; a day of the month's grid opens that day. A line parts one day from the next and a fainter one the
+// events of a day, and the flight followed lies on the accent.
 #include "skyscope.h"
 
 #include "colors.h"
@@ -39,12 +41,14 @@ void Skyscope::calendar_key_(lv_obj_t *key, const CalendarView &v, int code) {
   }, LV_EVENT_CLICKED, this);
 }
 
-// The keys along the top (Close on the page; back, the title, on), the views' tabs, and the body the view is drawn in.
+// The keys along the top (Close; back, the title, on), the views' tabs, and the body the view is drawn in.
 void Skyscope::build_calendar_(CalendarView &v, lv_obj_t *box) {
   const Chrome c = chrome_();
   const int tall = ui::mm(8);
   make_arrows(ui::mm(2.6f), std::max(2, ui::mm(0.55f)));  // the arrows' chevrons, as the menu's (menu.cpp)
   v.box = box;
+  v.card = c.card;
+  v.ink = c.ink;
   lv_obj_set_style_bg_color(box, lv_color_hex(c.card), 0);
   lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
   lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
@@ -56,10 +60,8 @@ void Skyscope::build_calendar_(CalendarView &v, lv_obj_t *box) {
   lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_column(head, ui::mm(1), 0);
-  if (!v.panel) {
-    v.close = button_(head, "Close", LV_SIZE_CONTENT, tall);
-    calendar_key_(v.close, v, CLOSE);
-  }
+  v.close = button_(head, "Close", LV_SIZE_CONTENT, tall);
+  calendar_key_(v.close, v, CLOSE);
   calendar_key_(button_(head, nullptr, tall, tall, widgets::ARROW_LEFT), v, BACK);
   // The title: what is shown. A tap goes back to today.
   v.title = text(head, ui::fonts.title, c.ink, "");
@@ -135,7 +137,14 @@ void Skyscope::calendar_action_(intptr_t code) {
   const int what = (int) (code & ~PANEL_BIT);
   if (!v.box) return;
   if (what == CLOSE) {
-    close_calendar_();
+    if (!v.panel) {
+      close_calendar_();
+      return;
+    }
+    // Beside the map: a setting, kept over a restart (calendar_panel_tick_ gives the map the whole glass again).
+    Settings s = settings_;
+    s.calendar_panel = PANEL_OFF;
+    use_settings_(s);
     return;
   }
   const int64_t now = ::time(nullptr);
@@ -168,7 +177,23 @@ void Skyscope::calendar_action_(intptr_t code) {
 
 void Skyscope::refresh_calendar_() {
   if (cal_page_.box) draw_calendar_(cal_page_);
-  if (cal_panel_.box) draw_calendar_(cal_panel_);
+  if (!cal_panel_.box) return;
+  // Another appearance or the radar: its keys are made in the colors they have, so it is built again, where it was.
+  const Chrome c = chrome_();
+  if ((c.card != cal_panel_.card || c.ink != cal_panel_.ink) && !menu_) {
+    const int view = cal_panel_.view;
+    const int64_t day = cal_panel_.day;
+    lv_obj_delete(cal_panel_.box);
+    cal_panel_ = CalendarView{};
+    cal_panel_.day = day;
+    build_calendar_panel_();
+    if (cal_panel_.view != view) {
+      cal_panel_.view = view;  // a day opened from the month, which the setting does not have
+      draw_calendar_(cal_panel_);
+    }
+    return;
+  }
+  draw_calendar_(cal_panel_);
 }
 
 void Skyscope::draw_calendar_(CalendarView &v) {
@@ -181,9 +206,12 @@ void Skyscope::draw_calendar_(CalendarView &v) {
   // Drawn again only when something it shows changes: the events, the day, the view, what is followed, and every
   // five minutes, as events end and dim.
   const Chrome c = chrome_();
+  // When the flight the calendar began was to leave: of one that repeats, only that day's is followed.
+  const int64_t begun = settings_.calendar_follow == settings_.follow ? (int64_t) settings_.calendar_last : 0;
   const std::string key = std::to_string(entries_rev_) + "/" + std::to_string(v.view) + "/" + std::to_string(shown) +
                           "/" + std::to_string(today) + "/" + std::to_string(now / 300) + "/" + settings_.follow +
-                          "/" + (settings_.calendar_url.empty() ? "-" : "+") + "/" + settings_.timezone + "/" +
+                          "/" + std::to_string(begun) + "/" + (settings_.calendar_url.empty() ? "-" : "+") + "/" +
+                          settings_.timezone + "/" +
                           std::to_string(c.card) + "/" + std::to_string(c.accent);
   if (key == v.drawn) return;
   v.drawn = key;
@@ -218,17 +246,29 @@ void Skyscope::draw_calendar_(CalendarView &v) {
     return;
   }
   if (settings_.calendar_url.empty()) {
-    note(v.body, "No calendar: give the Skyscope a calendar's iCal address on its web page, under Follow an "
+    note(v.body, "No calendar configured: add a calendar's iCal address on the web page, under Follow an "
                  "aircraft.");
     return;
   }
   if (!calendar_read_at_) {
-    note(v.body, calendar_error_.empty() ? "The calendar is still to be read."
+    note(v.body, calendar_error_.empty() ? "The calendar hasn't been read yet."
                                          : "The calendar could not be read: " + calendar_error_ + ".");
     return;
   }
 
-  // One event's row: its time, then its title; a flight in the accent, the one followed saying so, one over dimmed.
+  // A line across the body: between two days, or fainter between two events of a day.
+  auto rule = [&](lv_opa_t opa) {
+    lv_obj_t *l = plain(v.body);
+    lv_obj_set_size(l, lv_pct(100), std::max(1, ui::px(1)));
+    lv_obj_set_style_bg_color(l, lv_color_hex(c.muted), 0);
+    lv_obj_set_style_bg_opa(l, opa, 0);
+  };
+  constexpr lv_opa_t DAYS_APART = LV_OPA_60, EVENTS_APART = LV_OPA_20;
+  // One event's row: its time, then its title on the same line of writing; a flight in the accent, the one followed on
+  // a ground of it and saying so, one over dimmed.
+  auto baseline = [](const lv_font_t *f) { return f ? lv_font_get_line_height(f) - f->base_line : 0; };
+  const int lower = std::max(0, (int) (baseline(ui::fonts.label) - baseline(ui::fonts.small)));
+  const int inset = ui::mm(0.8f);
   size_t rows = 0;
   auto row = [&](lv_obj_t *parent, const calendar::Entry &en, int64_t day) {
     if (rows++ >= MOST_ROWS) return;
@@ -237,20 +277,36 @@ void Skyscope::draw_calendar_(CalendarView &v) {
     lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_column(r, ui::mm(1.5f), 0);
+    lv_obj_set_style_pad_hor(r, inset, 0);
+    lv_obj_set_style_pad_ver(r, ui::mm(0.3f), 0);
     const bool over = en.end < now && !(en.end == en.start && en.start >= now - 60);
-    const bool followed = en.flight[0] && settings_.follow == en.flight;
-    lv_obj_t *when = text(r, ui::fonts.small, c.muted, calendar::span_on(en, day, home).c_str());
+    const bool followed = calendar::followed(en, settings_.follow, begun, now);
+    if (followed) {
+      lv_obj_set_style_bg_color(r, lv_color_hex(c.accent), 0);
+      lv_obj_set_style_bg_opa(r, LV_OPA_20, 0);
+      lv_obj_set_style_radius(r, ui::px(4), 0);
+    }
+    lv_obj_t *when = text(r, ui::fonts.small, followed ? c.ink : c.muted, calendar::span_on(en, day, home).c_str());
+    lv_obj_set_style_pad_top(when, lower, 0);
     lv_obj_set_width(when, ui::mm(19));
     std::string words = en.title;
     if (followed) words += "  (following)";
-    lv_obj_t *what = text(r, ui::fonts.label, over ? c.muted : en.flight[0] ? c.accent : c.ink, words.c_str());
+    lv_obj_t *what = text(r, ui::fonts.label, followed ? c.ink : over ? c.muted : en.flight[0] ? c.accent : c.ink,
+                          words.c_str());
     lv_obj_set_flex_grow(what, 1);
     lv_label_set_long_mode(what, LV_LABEL_LONG_WRAP);
   };
 
+  auto day_rows = [&](const std::vector<size_t> &on, int64_t day) {
+    for (size_t k = 0; k < on.size() && rows < MOST_ROWS; ++k) {
+      if (k) rule(EVENTS_APART);
+      row(v.body, entries_[on[k]], day);
+    }
+  };
+
   if (v.view == 0) {
     const std::vector<size_t> on = calendar::on_day(entries_, shown, home);
-    for (size_t i : on) row(v.body, entries_[i], shown);
+    day_rows(on, shown);
     if (on.empty()) note(v.body, "Nothing on this day.");
     return;
   }
@@ -258,11 +314,12 @@ void Skyscope::draw_calendar_(CalendarView &v) {
     const int64_t first = calendar::week_of(shown);
     for (int64_t d = first; d < first + 7; ++d) {
       const std::string head = std::string(SHORT_DAYS[calendar::weekday(d)]) + " " + calendar::short_date(d);
+      if (d != first) rule(DAYS_APART);
       lv_obj_t *h = text(v.body, ui::fonts.small, d == today ? c.accent : c.ink, head.c_str());
-      lv_obj_set_style_pad_top(h, d == first ? 0 : ui::mm(0.8f), 0);
+      lv_obj_set_style_pad_left(h, inset, 0);
       const std::vector<size_t> on = calendar::on_day(entries_, d, home);
-      for (size_t i : on) row(v.body, entries_[i], d);
-      if (on.empty()) note(v.body, "Nothing");
+      day_rows(on, d);
+      if (on.empty()) lv_obj_set_style_pad_left(note(v.body, "Nothing"), inset, 0);
     }
     return;
   }
@@ -290,16 +347,16 @@ void Skyscope::draw_calendar_(CalendarView &v) {
     lv_obj_t *cell = plain(v.body);
     lv_obj_set_size(cell, cell_w, cell_h);
     lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_all(cell, std::max(1, ui::px(2)), 0);
+    lv_obj_set_style_pad_all(cell, std::max(1, ui::px(3)), 0);
     lv_obj_set_style_pad_row(cell, 0, 0);
-    lv_obj_set_style_border_side(cell, LV_BORDER_SIDE_TOP, 0);
+    // A line over each week, and one between a day and the next.
+    lv_obj_set_style_border_side(cell, (lv_border_side_t) (LV_BORDER_SIDE_TOP | (i % 7 ? LV_BORDER_SIDE_LEFT : 0)), 0);
     lv_obj_set_style_border_width(cell, 1, 0);
     lv_obj_set_style_border_color(cell, lv_color_hex(c.muted), 0);
     lv_obj_set_style_border_opa(cell, LV_OPA_30, 0);
     if (d == today) {
       lv_obj_set_style_bg_color(cell, lv_color_hex(c.accent), 0);
       lv_obj_set_style_bg_opa(cell, LV_OPA_20, 0);
-      lv_obj_set_style_radius(cell, ui::px(4), 0);
     }
     calendar_key_(cell, v, CELL + i);
     int y, m, dd;
@@ -324,6 +381,13 @@ void Skyscope::draw_calendar_(CalendarView &v) {
       lv_obj_t *l = text(cell, ui::fonts.small, en.flight[0] ? c.accent : in_month ? c.ink : c.muted, en.title);
       lv_obj_set_width(l, lv_pct(100));
       lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);
+      if (calendar::followed(en, settings_.follow, begun, now)) {
+        // On the accent itself: today's square has a ground of it already.
+        set_color(l, c.card);
+        lv_obj_set_style_bg_color(l, lv_color_hex(c.accent), 0);
+        lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(l, ui::px(2), 0);
+      }
     }
     if (shown_n < on.size()) text(cell, ui::fonts.small, c.muted, ("+" + std::to_string(on.size() - shown_n)).c_str());
   }

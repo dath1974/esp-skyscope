@@ -93,16 +93,18 @@ simulated is credited as **simulated**, so made-up aircraft are never mistaken f
 and version. On the round 4C the scope's rim is the edge of the glass. It lasts four seconds and holds nothing up:
 the Skyscope joins its network and fetches its map under it. A tap ends it early.
 
-**Sleep.** The Skyscope can turn itself off after a while without a touch, and at a bedtime every night, coming back on
-at a set time or at a tap. While it is off it fetches no map, and keeps asking for aircraft (**Aircraft while off**, on to
-start with) so that alerts still come and Home Assistant still hears of them: adsb.fi and adsb.lol every **Refresh
-while off** (a minute to start with, and never more often than with the screen on), the Skyscope's radio and a receiver
-on your network at their usual pace.
+**Sleep.** The Skyscope can turn itself off after a while without a touch, and at a bedtime every
+night, coming back on at a set time or at a tap. While it is off it fetches no map, and keeps asking
+for aircraft (**Track aircraft while off**, on to start with) so that alerts still come and Home
+Assistant still hears of them: adsb.fi and adsb.lol every **Refresh while off** (a minute to start
+with, and never more often than with the screen on), the Skyscope's radio and a receiver on your
+network at their usual pace.
 
-- **Wake for alerts** (off to start with): a watched aircraft coming into range or an aircraft squawking an emergency turns
-  the screen on and shows the alert, with its sound on a Skyscope with a speaker. Untouched, it goes dark again some 20
-  seconds later. At bedtime, with **Quiet at bedtime** on, only a hijack or distress turns it on, and only where
-  **Hijack and distress** lets those sound. Without it the Skyscope stays dark and quiet for every alert.
+- **Wake on alerts** (off to start with): a watched aircraft coming into range or an aircraft
+  squawking an emergency turns the screen on and shows the alert, with its sound on a Skyscope with
+  a speaker. Untouched, it goes dark again some 20 seconds later. At bedtime, with **Quiet at
+  bedtime** on, only a hijack or distress turns it on, and only where **Hijack and distress** lets
+  those sound. Without it the Skyscope stays dark and quiet for every alert.
 - **On for alerts** (off to start with): while a watched aircraft or an emergency is in range, the screen-off timer and
   bedtime wait; the screen goes dark once the aircraft has gone. A Skyscope an alert turned on stays on as long, too.
 
@@ -131,9 +133,10 @@ its times on the map again ([below](#its-times)).
 Under them the settings are grouped as on the web page, and rows hide where
 they do not apply:
 
-- **Place**: where the Skyscope is, its range, and the station of the weather page.
-- **Map**: the map and how it looks. **Over the map**: range rings, airspace and the weather radar.
-- **Aircraft**: how aircraft are drawn. **Which aircraft**: how many, between which altitudes, and the watched ones.
+- **Location**: where the Skyscope is, its range, and the station of the weather page.
+- **Map**: the map and how it looks. **Map Overlays**: range rings, airspace and the weather radar.
+- **Aircraft**: how aircraft are drawn. **Aircraft Filter**: how many, between which altitudes, and
+  the watched ones.
 - **Alerts**: an alert for an aircraft passing close by ([below](#alerts-and-the-days-tally)).
 - **Follow an aircraft**, **Source** (where the aircraft come from, and the radio's gain on a Skyscope with one) and
   **Screen** (brightness, sleep, bedtime, the aircraft
@@ -161,10 +164,11 @@ smaller screens they are at the foot.
   phosphor and a slider for each of red, green and blue, beside a small scope lit in the color. A tap on a slider's
   number, or on the color written out, types it on the keyboard instead. **Done** takes it back to the menu (a color
   too dark to light the scope is brightened, as the picker says first), still to be saved.
-- **Place** finds an airport by its code (KJFK, JFK) or name, or anything else through OpenStreetMap, when you press
-  **Search**. Pick one of the results, or type a latitude and longitude instead. The Skyscope writes Latin letters only,
-  so a place named only in another script is left out. **Locate**, beside the hint under the field (or **Search**
-  with nothing typed), asks where the Skyscope is, and offers up to two places:
+- **Name**, under Location, finds an airport by its code (KJFK, JFK) or name, or anything else
+  through OpenStreetMap, when you press **Search**. Pick one of the results, or type a latitude and
+  longitude instead. The Skyscope writes Latin letters only, so a place named only in another script
+  is left out. **Locate**, beside the hint under the field (or **Search** with nothing typed), asks
+  where the Skyscope is, and offers up to two places:
   - **Radio-based location**, on a Skyscope with its own radio: the middle of the aircraft it has heard. It needs six or
     more heard with a position, which can take some minutes. The nearer and the more evenly around the aircraft pass,
     the closer it comes; it says about how far out it may be.
@@ -248,11 +252,14 @@ Arrival: planned 18:20  ·  ETA 18:31, 11 min late
 
 - **Planned** times come from the calendar, for a flight it began following ([below](#flights-from-a-calendar)).
   The free services the Skyscope asks know routes but no timetables, so a flight followed by hand has none: its
-  arrival shows its **first ETA** instead, worked out once it had climbed away (250 kt, or 18,000 ft).
+  arrival shows its **first ETA** instead, worked out once it had climbed away.
+- **Not off yet** says how late it is once its planned departure has passed.
 - **Off** is when it took off: its first report in the air after one on the ground. An aircraft already flying when
   found shows **flying by** and when it was found.
 - **ETA** is worked out from where it is, its speed over the ground and the far end of its route, with a few minutes
-  for the approach. It needs the route (from adsb.lol), and is only as good as the speed it is flying now.
+  for the approach. It needs the route (from adsb.lol), and is only as good as the speed it is flying now. While the
+  aircraft climbs, that speed would put it hours late: until it levels off, a flight from the calendar is expected as
+  late as it left, and one followed by hand has no ETA yet.
 - **Landed** is when it was first on the ground; **lost** says when it was last heard, if it was given up.
 
 The box stays after the landing for **Times after landing** (30 minutes, or until dismissed), and a tap dismisses it
@@ -280,7 +287,8 @@ the next. A pilot's day of four legs is followed leg by leg.
   airlines, as when one is typed to follow. A flight that flies under another callsign than its
   number (a regional airline's, `UA 5123` flown by SkyWest as `SKW5123`, or an airline the Skyscope
   does not know) is written with its callsign or registration in brackets: `UA 5123 [SKW5123]`.
-  Events with no flight in them, events all day and canceled ones are passed over.
+  Events with no flight in them, events all day and canceled ones are passed over. A flight that
+  repeats is followed each day it falls, but for the days left out.
 - **An airline's crew calendar.** A schedule an airline exports for its crew may write a pilot's
   own flights by number alone (`Flight: 2183 PHX-BOI`) and name the airline only for a deadhead
   (`(DH) Flight: AA2944 BOI-DFW`). Set **Your airline**: its two-character code (`AA`), or the three
@@ -308,20 +316,22 @@ two days, or landed within the last twelve hours, are kept, and nothing else of 
 
 The calendar whose address the Skyscope has ([above](#flights-from-a-calendar)) has a page of its own: every
 event in it, not only the flights. **Calendar** in the menu opens it, and so does a tap on the status line, where
-the next flight shows.
+the next flight shows (but not while the calendar is beside the map already).
 
 - **Day**, **Week** and **Month** along its top choose the view. The arrows step a day, a week or a month back and
   on, and a tap on the title goes back to today. A tap on a day of the month opens that day.
-- **Flights** are in the accent color, and the one followed says `(following)`. Events that are over are dimmed.
+- **Flights** are in the accent color, and the one followed is highlighted and says `(following)`. Events that are
+  over are dimmed. A line parts one day from the next, and a fainter one the events of a day.
 - **What it holds**: the events from five weeks back to nine weeks ahead, read with the flights every half hour.
   A repeating event (a weekly meeting) shows each time it falls, with the weeks left out or moved as the calendar
   has them. Weeks begin on Sunday, and times are on the Skyscope's own **Time zone**.
 
 On the 10.1-inch screen the calendar can stay beside the map instead (**Calendar** under **Screen**, in the menu
 or on the web page): a day's, a week's or a month's view along the bottom when the screen stands up, or down the
-right when it lies on its side, with the map on the rest. Its tabs change its view as on the page. Turning it on
-or off restarts the Skyscope, as the map is laid out anew; the pages (weather, the day's tally) then cover the
-map's part only, and the calendar stays in view.
+right when it lies on its side, with the map on the rest. A tap on the status line puts it there, in the view it had
+last, and its **Close** gives the map the whole glass again. Its tabs change its view as on the page. The pages
+(weather, the day's tally) cover the map's part only, and the calendar stays in view. Turned on or off on the web page
+while something else is open on the glass, it waits until that is closed.
 
 ## Aviation weather
 
@@ -336,8 +346,9 @@ the charts' colors (VFR green, MVFR blue, IFR red, LIFR magenta). Its tabs:
 
 The page fetches the weather only while it is open: every ten minutes, and at **Refresh**. Not for flight planning.
 
-**Weather radar** (under **Over the map**, in the menu and on the web page) draws the NWS's NEXRAD composite over any
-map of tiles, United States only, refreshed every five minutes. **Radar loop** plays the last hour.
+**Weather radar** (under **Map Overlays**, in the menu and on the web page) draws the NWS's NEXRAD
+composite over any map of tiles, United States only, refreshed every five minutes. **Radar loop**
+plays the last hour.
 
 ## Alerts and the day's tally
 
@@ -345,10 +356,10 @@ A watched aircraft coming into range, or an aircraft in range squawking an emerg
 of the glass for 20 seconds: `N12345 is in range, 8.4 NM NE`. A tap on it opens the aircraft's card. A watched aircraft is
 told of again once it has been out of range for ten minutes.
 
-**Close by** (the menu's Alerts group, or the web page) adds one more: an aircraft passing within a distance of the place
-(2 NM to start with) and no higher than a height (10000 ft), in the air, once a visit: `SWA4 is close by, 1.2 NM N,
-3500 ft`. When several come at once, an emergency shows before a watched aircraft, and a watched aircraft before one close
-by.
+**Aircraft nearby** (the menu's Alerts group, or the web page) adds one more: an aircraft passing
+within a distance of the place (2 NM to start with) and no higher than a height (10000 ft), in the
+air, once a visit: `SWA4 is close by, 1.2 NM N, 3500 ft`. When several come at once, an emergency
+shows before a watched aircraft, and a watched aircraft before one close by.
 
 The Skyscope counts the aircraft within the range of the place (up to 250 NM), from midnight by its clock: how many, by
 the hour, the most common types and operators, the most at once, and the day's nearest, highest and fastest. Only the
@@ -415,7 +426,7 @@ the Skyscope has sounds:
 - **A chime for each alert**: two notes up for a watched aircraft, one low note for an aircraft close by, and for an
   emergency a sound by its squawk: a klaxon for 7500 (hijack), a falling pair of notes three times for 7600 (lost
   radio), and an emergency locator transmitter's sweep, as heard on 121.5 MHz, for 7700 and any other emergency a
-  aircraft reports. Each kind can be turned off. With the screen off they sound only where **Wake for alerts**
+  aircraft reports. Each kind can be turned off. With the screen off they sound only where **Wake on alerts**
   ([sleep](#on-the-glass)) turns it on for them.
 - **Clicks** at each tap on a key, a switch or a card (off to start with). A tap on the map itself does not click.
 - **The volume**: drag up or down along the left edge of the map, as the right edge sets the brightness. The level

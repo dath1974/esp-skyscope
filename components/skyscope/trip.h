@@ -48,10 +48,13 @@ struct Trip {
   int64_t meant_in() const { return planned_in ? planned_in : first_eta; }
 };
 
-// An ETA is worked out only from this speed on (a taxi or the first of a climb would put it hours late), and the first
-// ETA once the aircraft is this fast or this high: climbed away, at about the speed it will fly.
-constexpr float ETA_LEAST_KT = 100, CLIMBED_KT = 250;
-constexpr int CLIMBED_FT = 18000;
+// An ETA is worked out only from this speed on, and only once the aircraft has climbed away: from a climb's low speed
+// it would come out hours late. That is when it no longer climbs (as fast as CLIMBING_FPM) and is this high, or has
+// flown this long, or was found flying; and after CLIMB_MOST_S at the latest, for one that never says it has leveled
+// off.
+constexpr float ETA_LEAST_KT = 100;
+constexpr int CLIMBED_FT = 18000, CLIMBING_FPM = 300;
+constexpr int64_t CLIMBED_S = 10 * 60, CLIMB_MOST_S = 30 * 60;
 // The last miles are flown slower and not straight: up to this much is added for the approach, in full from this far.
 constexpr int64_t APPROACH_S = 6 * 60;
 constexpr double APPROACH_NM = 40;
@@ -71,6 +74,15 @@ inline int64_t eta(double lat, double lon, float speed_kt, double to_lat, double
   const double nm = geo::meters_between(lat, lon, to_lat, to_lon) / geo::NM;
   const double flying_s = nm / std::max<double>(speed_kt, ETA_LEAST_KT) * 3600.0;
   return now + (int64_t) std::llround(flying_s) + (int64_t) std::llround(APPROACH_S * std::min(1.0, nm / APPROACH_NM));
+}
+
+// Whether it has climbed away and flies at about the speed it will keep. Once it has (it has a first ETA), it has.
+inline bool climbed_away(const Trip &t, const feed::Flight &f, int64_t now) {
+  if (t.first_eta) return true;
+  const int64_t flown = t.off ? now - t.off : 0;
+  if (flown >= CLIMB_MOST_S) return true;
+  if (f.has_climb && f.climb >= CLIMBING_FPM) return false;
+  return t.off_found || flown >= CLIMBED_S || (f.has_altitude && f.altitude >= CLIMBED_FT);
 }
 
 // `t` brought up to date from the follower, at `now_ms` (millis()) and `now` (Unix seconds): its name, route and times.
@@ -111,11 +123,13 @@ inline void update(Trip &t, const follow::Follower &f, const follow::Route &rout
   }
   // Its ETA, while it flies (or is carried on, out of reach) at a speed worth working one out from.
   const bool flying = !last.on_ground && (phase == follow::LIVE || f.estimating(now_ms));
-  if (route.known && flying && last.has_speed && last.speed >= ETA_LEAST_KT) {
+  if (flying && !climbed_away(t, last, now)) {
+    // Still climbing: as late, or as early, as it left, where the calendar has both its times.
+    if (t.off && !t.off_found && t.planned_out && t.planned_in) t.eta = t.off + (t.planned_in - t.planned_out);
+  } else if (route.known && flying && last.has_speed && last.speed >= ETA_LEAST_KT) {
     const geo::Place p = f.where(now_ms);
     t.eta = eta(p.lat, p.lon, last.speed, route.to_lat, route.to_lon, now);
-    const bool climbed = last.speed >= CLIMBED_KT || (last.has_altitude && last.altitude >= CLIMBED_FT);
-    if (!t.first_eta && climbed) t.first_eta = t.eta;
+    if (!t.first_eta) t.first_eta = t.eta;
   }
 }
 
@@ -130,12 +144,21 @@ inline void stop(Trip &t, int64_t now) {
 // ---- The words the box (and the web page and Home Assistant) show.
 
 // How `at` stands to `meant`: "17 min late", "5 min early", "on time" within two minutes; hours past 90 minutes.
+// Counted between the minutes a clock shows, as the times beside it are: 02:46 for 02:49 is 3 minutes early, whatever
+// the seconds.
 inline std::string against(int64_t at, int64_t meant) {
-  const int64_t d = at - meant, minutes = (std::llabs(d) + 30) / 60;
+  const int64_t d = calendar::floor_div(at, 60) - calendar::floor_div(meant, 60), minutes = std::llabs(d);
   if (minutes <= 2) return "on time";
   std::string n = minutes >= 90 ? std::to_string(minutes / 60) + " h " + std::to_string(minutes % 60) + " min"
                                 : std::to_string(minutes) + " min";
   return n + (d > 0 ? " late" : " early");
+}
+
+// Between what was meant and what happened, on one line; a line too wide for the glass is broken there (folded).
+inline constexpr char DOT[] = "  \xC2\xB7  ";
+inline std::string folded(std::string line) {
+  const size_t at = line.find(DOT);
+  return at == std::string::npos ? line : line.replace(at, sizeof(DOT) - 1, "\n");
 }
 
 struct Lines {
@@ -144,8 +167,12 @@ struct Lines {
   std::string in;     // "Arrival: planned 18:20 · ETA 18:31, 11 min late"
 };
 inline Lines lines(const Trip &t, int64_t now, const schedule::Zone &home) {
-  static constexpr char DOT[] = "  \xC2\xB7  ";
   auto at = [&](int64_t unix) { return calendar::when(unix, now, home); };
+  // A time after another on its line: the day is said once.
+  auto then = [&](int64_t unix, int64_t before) {
+    return before && calendar::day_of(unix, home) == calendar::day_of(before, home) ? calendar::clock_of(unix, home)
+                                                                                    : at(unix);
+  };
   Lines l;
   l.title = t.shown_name();
   if (!t.from.empty() && !t.to.empty()) l.title += "  " + t.from + "-" + t.to;
@@ -153,9 +180,17 @@ inline Lines lines(const Trip &t, int64_t now, const schedule::Zone &home) {
   std::string out;
   if (t.planned_out) out = "planned " + at(t.planned_out);
   std::string did;
-  if (t.off && t.off_found) did = "flying by " + at(t.off);
-  else if (t.off) did = "off " + at(t.off) + (t.planned_out ? ", " + against(t.off, t.planned_out) : "");
-  else if (t.end == FLYING) did = "not off yet";
+  if (t.off && t.off_found) did = "flying by " + then(t.off, t.planned_out);
+  else if (t.off)
+    did = "off " + then(t.off, t.planned_out) + (t.planned_out ? ", " + against(t.off, t.planned_out) : "");
+  else if (t.end == FLYING) {
+    did = "not off yet";
+    // Due already: how late it is by now.
+    if (t.planned_out && now > t.planned_out) {
+      const std::string late = against(now, t.planned_out);
+      if (late != "on time") did += ", " + late;
+    }
+  }
   if (!did.empty()) out += (out.empty() ? "" : DOT) + did;
   l.out = "Departure: " + (out.empty() ? std::string("not seen") : out);
   // Arrival: what was meant (the calendar's, else the first ETA), then the ETA, the landing, or how it ended.
@@ -164,10 +199,10 @@ inline Lines lines(const Trip &t, int64_t now, const schedule::Zone &home) {
   if (t.planned_in) in = "planned " + at(t.planned_in);
   else if (t.first_eta) in = "first ETA " + at(t.first_eta);
   std::string now_word;
-  if (t.end == LANDED) now_word = "landed " + at(t.on) + (meant ? ", " + against(t.on, meant) : "");
-  else if (t.end == LOST) now_word = "lost, last heard " + at(t.on);
+  if (t.end == LANDED) now_word = "landed " + then(t.on, meant) + (meant ? ", " + against(t.on, meant) : "");
+  else if (t.end == LOST) now_word = "lost, last heard " + then(t.on, meant);
   else if (t.end == STOPPED) now_word = "no longer followed";
-  else if (t.eta) now_word = "ETA " + at(t.eta) + (meant ? ", " + against(t.eta, meant) : "");
+  else if (t.eta) now_word = "ETA " + then(t.eta, meant) + (meant ? ", " + against(t.eta, meant) : "");
   if (!now_word.empty()) in += (in.empty() ? "" : DOT) + now_word;
   l.in = "Arrival: " + (in.empty() ? std::string("no ETA yet") : in);
   return l;

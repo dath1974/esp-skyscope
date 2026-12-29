@@ -36,7 +36,8 @@
 //                          {"lock_touch_s": N} keeps fingers off the glass; {"splash": true} shows the splash again;
 //                          {"screen_off": true} turns the screen off, false on again; {"tally": "aside"} counts the
 //                          day in a fresh tally, never kept, until {"tally": "back"} (or a restart); {"radio": ["8D..",
-//                          ...]} hands the radio made-up messages, as if heard (its aircraft credited as simulated)
+//                          ...]} hands the radio made-up messages, as if heard (its aircraft credited as simulated);
+//                          {"trip": {...}} puts made-up times in the last flight's box, while sent to a mock
 //
 // With a password set (settings.h), every one of them asks for it (HTTP Basic, the user "admin").
 //
@@ -49,6 +50,7 @@
 #include <cmath>
 #include <cstdio>
 #include <ctime>
+#include <memory>
 
 #include "esphome/components/wifi/wifi_component.h"
 #ifdef USE_RGB_PANEL
@@ -645,6 +647,11 @@ void Skyscope::answer_(AsyncWebServerRequest *request, const std::string &url, b
       request->send(400, "application/json", "{\"error\":\"no radio\"}");
       return;
     }
+    // The last flight's times made up, to look at the box in every state it can have (tools/rehearsal.py).
+    if (!unreadable && in["trip"].is<JsonObjectConst>() && in["divert"].isNull()) {
+      this->test_trip_(request, in["trip"].as<JsonObjectConst>());
+      return;
+    }
     // The splash again, as at the start: to look at it, and for its picture.
     if (!unreadable && in["splash"] == true && in["divert"].isNull()) {
       this->defer([this]() {
@@ -943,6 +950,24 @@ __attribute__((noinline)) void Skyscope::calendar_json_(JsonObject out) const {
     o["begun"] = l.departs <= (int64_t) shared_.settings.calendar_last;
   }
 }
+
+#ifdef SKYSCOPE_TEST_API
+// A flight's times made up, as trip.h keeps them (to_json), in place of the last flight's: only while the Skyscope is
+// sent to a test's mock, when it keeps none in flash (tripbox.cpp), so the real last flight is back after.
+__attribute__((noinline)) void Skyscope::test_trip_(AsyncWebServerRequest *request, JsonObjectConst in) {
+  auto made = std::make_shared<std::pair<trip::Trip, trip::Showing>>();
+  if (divert_.empty() || !trip::from_json(in, made->first, made->second)) {
+    request->send(400, "application/json", "{\"error\":\"trip\"}");
+    return;
+  }
+  this->defer([this, made]() {
+    trip_ = made->first;
+    trip_showing_ = made->second;
+    refresh_trip_();
+  });
+  request->send(200, "application/json", "{\"trip\":true}");
+}
+#endif
 
 // The last flight followed (trip.h): its times in Unix seconds (0 for none), how its following ended, the box's words
 // as the loop last made them, and whether the box and its key are on the glass.

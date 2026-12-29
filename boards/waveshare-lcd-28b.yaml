@@ -6,6 +6,9 @@
 #
 # The board's hardware and sizes only; what the Skyscope does is components/skyscope.
 
+packages:
+  glass: !include common/glass.yaml
+
 substitutions:
   # 800 diagonal pixels over 2.8 inches.
   DISPLAY_DPI: "285.7"
@@ -224,40 +227,13 @@ display:
     update_interval: never
     auto_clear_enabled: false
 
+# Pixels in the chip's own byte order, as the panel's data lines take them (display: data_pins). With the panel's refills
+# leaving the cache as they found it (display: bounce_rows), the PSRAM keeps up with LVGL drawing there too.
 lvgl:
-  displays: [panel]
-  touchscreens:
-    - touchscreen_id: touch
-  # All of the screen, in PSRAM, as on the other boards. An eighth of it in internal RAM (77 KB) took less of the
-  # PSRAM's time, but left too little internal RAM for a busy sky (each aircraft shown takes some 1.5 KB of it); with the
-  # panel's refills leaving the cache as they found it (display: bounce_rows), the PSRAM keeps up with this.
-  buffer_size: 100%
-  # Pixels in the chip's own byte order, as the panel's data lines take them (display: data_pins).
   byte_order: little_endian
-  log_level: WARN
-  default_font: font_label
-  # One empty page: the Skyscope builds what it shows in C++ (components/skyscope).
-  pages:
-    - id: main_page
-      bg_color: 0x000000
-
-font:
-  - {file: "gfonts://Roboto Condensed@500", id: font_small, size: "${FONT_SMALL_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
-  - {file: "gfonts://Roboto Condensed@500", id: font_label, size: "${FONT_LABEL_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
-  - {file: "gfonts://Roboto@500", id: font_title, size: "${FONT_TITLE_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
-  # The Skyscope's name on the splash at the start: its own letters only, large.
-  - {file: "gfonts://Roboto@700", id: font_splash, size: "${FONT_SPLASH_PX}", glyphs: "SKYCOPE", bpp: 4}
 
 skyscope:
-  dpi: ${DISPLAY_DPI}
-  tile_scale: ${TILE_SCALE}
-  font_small: font_small
-  font_label: font_label
-  font_title: font_title
-  font_splash: font_splash
   brightness_output: backlight
-  # The GT911 tracks several fingers: pinch to zoom, two fingers to pan.
-  touchscreen_id: touch
   # The TF slot, for the map card: one data line of SD/MMC (CLK GPIO2, CMD GPIO1, D0 GPIO42, as Waveshare's demo), the
   # first two shared with the panel's setup lines (spi: above); its DAT3 is held high by the expander (switch: above).
   card:

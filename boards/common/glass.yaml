@@ -1,0 +1,38 @@
+# What every board's glass is set up with: LVGL, the fonts and what the Skyscope is told of them. A board includes this
+# (packages:) and gives its sizes (DISPLAY_DPI, TILE_SCALE and the FONT_..._PX substitutions), a display called `panel`
+# and a touchscreen called `touch`. What a board says itself goes over what is here.
+#
+# In a folder of its own because every boards/*.yaml is a board, built and released.
+
+lvgl:
+  displays: [panel]
+  touchscreens:
+    - touchscreen_id: touch
+  # All of the screen, in PSRAM: there is plenty of it there. On a panel that stands up while the screen lies down (the
+  # AMOLED), a strip of a smaller buffer would be a column of the panel's memory, and a diagonal (the radar's beam)
+  # would show one step per strip. On the LCD 2.8B an eighth of it in internal RAM (77 KB) took less of the PSRAM's
+  # time, but left too little internal RAM for a busy sky (each aircraft shown takes some 1.5 KB of it).
+  buffer_size: 100%
+  log_level: WARN
+  default_font: font_label
+  # One empty page: the Skyscope builds what it shows in C++ (components/skyscope).
+  pages:
+    - id: main_page
+      bg_color: 0x000000
+
+font:
+  - {file: "gfonts://Roboto Condensed@500", id: font_small, size: "${FONT_SMALL_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
+  - {file: "gfonts://Roboto Condensed@500", id: font_label, size: "${FONT_LABEL_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
+  - {file: "gfonts://Roboto@500", id: font_title, size: "${FONT_TITLE_PX}", glyphsets: [GF_Latin_Kernel], bpp: 4}
+  # The Skyscope's name on the splash at the start: its own letters only, large.
+  - {file: "gfonts://Roboto@700", id: font_splash, size: "${FONT_SPLASH_PX}", glyphs: "SKYCOPE", bpp: 4}
+
+skyscope:
+  dpi: ${DISPLAY_DPI}
+  tile_scale: ${TILE_SCALE}
+  font_small: font_small
+  font_label: font_label
+  font_title: font_title
+  font_splash: font_splash
+  # Every touch panel here tracks two fingers or more: pinch to zoom, two fingers to pan.
+  touchscreen_id: touch

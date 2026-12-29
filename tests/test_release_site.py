@@ -137,7 +137,7 @@ class ReleaseSite(unittest.TestCase):
 def chip_of(board: str) -> str:
     """The board's chip, as ESPHOME_VARIANT names it: an esp32s3 is "ESP32-S3"."""
     config = (ROOT / "boards" / f"{board}.yaml").read_text()
-    variant = re.search(r"^  variant:\s*(\w+)", config, re.M).group(1).upper()
+    variant = re.search(r"^esp32:\n(?:(?: .*)?\n)*?  variant:\s*(\w+)", config, re.M).group(1).upper()
     return "ESP32" if variant == "ESP32" else "ESP32-" + variant.removeprefix("ESP32")
 
 
@@ -154,6 +154,23 @@ class TheReleaseMatchesTheConfig(unittest.TestCase):
         matrix = re.search(r"^        board: \[([^\]]*)\]$", tests, re.M)
         self.assertIsNotNone(matrix)
         self.assertEqual(sorted(b.strip() for b in matrix.group(1).split(",")), BOARDS, "tests.yml must build every board")
+
+    def test_a_board_is_named_by_its_own_chip(self):
+        # Not by the Wi-Fi chip beside a P4 (esp32_hosted: variant): the dual-band NANO's was once taken for its own,
+        # ESP32-C5, and a P4 finds no build for itself under that name.
+        for board in BOARDS:
+            self.assertEqual(chip_of(board), "ESP32-P4" if "-p4-" in board else "ESP32-S3", board)
+
+    def test_what_boards_share_is_no_board(self):
+        # boards/common/ holds what the boards include, and a change there is a change to every firmware: the build
+        # caches go by it too.
+        for board in BOARDS:
+            config = (ROOT / "boards" / f"{board}.yaml").read_text()
+            for name in re.findall(r"!include (\S+)", config):
+                self.assertTrue((ROOT / "boards" / name).is_file(), f"{board}: {name}")
+        for workflow in ("release.yml", "tests.yml"):
+            text = (ROOT / ".github/workflows" / workflow).read_text()
+            self.assertIn("'boards/**/*.yaml'", text, workflow)
 
     def test_the_wifi_chips_firmware_is_the_one_named(self):
         # A board that carries its Wi-Fi chip's firmware names a file that is here, with the SHA-256 it has (ESPHome

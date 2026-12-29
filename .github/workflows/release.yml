@@ -56,7 +56,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.platformio
-          key: platformio-${{ runner.os }}-${{ hashFiles('skyscope.yaml', 'boards/*.yaml', 'components/skyscope/__init__.py') }}
+          key: platformio-${{ runner.os }}-${{ hashFiles('skyscope.yaml', 'boards/**/*.yaml', 'components/skyscope/__init__.py') }}
           restore-keys: platformio-${{ runner.os }}-
 
       # Every board (boards/*.yaml), each in its own build folder (skyscope.yaml: build_path).

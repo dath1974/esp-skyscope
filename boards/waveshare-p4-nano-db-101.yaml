@@ -10,6 +10,7 @@ packages:
 # 15 seconds in, to be heard over it. The usual watchdog (5 seconds) restarted the Skyscope before it could put the
 # right firmware on the C5, and so for ever.
 esp32:
+  variant: esp32p4
   watchdog_timeout: 60s
   framework:
     # Drawing waits on the PSRAM more than on anything else. At 250 MHz (not 200; production P4s take it) and with a
@@ -34,7 +35,7 @@ lvgl:
   rotation: 90
 
 # Built without the radio (an RTL-SDR stick on the USB-A port), which the other NANO has: its code, its tasks and the
-# USB host stay out. To have it again, take these two lines out; its settings are in waveshare-p4-nano-101.yaml.
+# USB host stay out. To have it again, take these two lines out; its settings are in common/p4.yaml.
 skyscope:
   radio: !remove
 

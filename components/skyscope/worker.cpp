@@ -388,7 +388,9 @@ void Skyscope::worker_() {
       kept_airspace = std::move(map);
     }
   }
-  const int width = width_, height = height_;
+  // The frame's size, the plan's own: it changes as the calendar is put beside the map or taken away. Every frame has
+  // room for the whole glass (frame_bytes_), so one drawn for the size before never runs past its end.
+  int width = width_, height = height_;
   uint32_t search_rev = 0, nominatim_at = 0, weather_ask = 0;
   bool was_offline = false, was_card = false;
   // The aircraft followed (follow.h): the settings before the view's follow (`settings` is them as shown), the view's
@@ -705,6 +707,10 @@ void Skyscope::worker_() {
       if (reshow) settings = follow::shown(saved, radio_only ? follow::Center{} : center);
       if (shared_.plan_rev != plan_rev) {
         plan = shared_.plan;
+        if (plan.view.width > 0) {
+          width = plan.view.width;
+          height = plan.view.height;
+        }
         plan_rev = shared_.plan_rev;
       }
       if (shared_.bench_rev != bench_rev) {
@@ -1739,7 +1745,7 @@ void Skyscope::worker_() {
       {
         std::lock_guard<std::mutex> frame(frame_lock_);
         if (!kept_frame_ && whole)
-          kept_frame_ = static_cast<uint16_t *>(cache.room((size_t) width * height * 2));
+          kept_frame_ = static_cast<uint16_t *>(cache.room(frame_bytes_));
         const bool ahead_ready = ahead_frame && !wanted.empty() && wanted == ahead_key &&
                                  std::find(ahead_done.begin(), ahead_done.end(), 1) != ahead_done.end();
         if (kept_frame_ && !wanted.empty() && wanted == kept_key && at - kept_at < TILE_TTL_MS) {
@@ -1886,7 +1892,7 @@ void Skyscope::worker_() {
       const size_t bytes = (size_t) width * height * 2;
       if (clean_key != painting_key || !clean_frame_) {
         if (!clean_frame_)
-          clean_frame_ = static_cast<uint16_t *>(cache.room(bytes));
+          clean_frame_ = static_cast<uint16_t *>(cache.room(frame_bytes_));
         if (clean_frame_) {
           std::lock_guard<std::mutex> frame(frame_lock_);
           std::memcpy(clean_frame_, base_frame_, bytes);
@@ -2013,7 +2019,7 @@ void Skyscope::worker_() {
         ahead_key = tiles::frame_key(settings, ahead);
         if (ahead_key == painting_key) ahead_key.clear();  // the frame shown already
         if (!ahead_key.empty() && !ahead_frame)
-          ahead_frame = static_cast<uint16_t *>(cache.room((size_t) width * height * 2));
+          ahead_frame = static_cast<uint16_t *>(cache.room(frame_bytes_));
         if (!ahead_frame) ahead_key.clear();
         if (!ahead_key.empty()) {
           std::fill(ahead_frame, ahead_frame + width * height, ground());
